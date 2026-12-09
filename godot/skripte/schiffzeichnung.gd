@@ -218,6 +218,8 @@ static func top_ship(ci: CanvasItem, sh: Dictionary, px: float, colors: Dictiona
 	var al: float = colors.get("alpha", 1.0)
 	var um := Color(UMRISS, al)
 	var rand := clampf(L * 0.03, 1.2, 2.5)
+	# small on screen: leave out details that cannot be seen anyway (shadow, seams, barrel outlines, highlights)
+	var fein := L >= 75.0
 	if v > 0.5:
 		# bow wave: two short curved lines along the bow, longer at high speed
 		var wl := clampf(v * 0.04, 0.3, 1.0) * L * 0.3
@@ -229,10 +231,11 @@ static func top_ship(ci: CanvasItem, sh: Dictionary, px: float, colors: Dictiona
 	if _einheit.is_empty():
 		_einheit = _rumpf(1, 1)
 	var pts: PackedVector2Array = Transform2D(0, Vector2(L, B), 0, Vector2.ZERO) * _einheit
-	ci.draw_colored_polygon(Transform2D(0, Vector2(L, B), 0, Vector2(0, B * 0.18)) * _einheit, Color(0, 0, 0, 0.28 * al))
+	if fein:
+		ci.draw_colored_polygon(Transform2D(0, Vector2(L, B), 0, Vector2(0, B * 0.18)) * _einheit, Color(0, 0, 0, 0.28 * al))
 	ci.draw_colored_polygon(pts, Color(colors.hull, al))
 	ci.draw_colored_polygon(Transform2D(0, Vector2(L * 0.9, B * 0.72), 0, Vector2.ZERO) * _einheit, Color(colors.deck, al))
-	if L > 40:
+	if fein:
 		var fuge := Color(colors.deck.darkened(0.22), al)
 		for i in [-1, 1]:
 			ci.draw_line(Vector2(-L * 0.42, i * B * 0.17), Vector2(L * 0.3, i * B * 0.17), fuge, 1.0)
@@ -256,7 +259,8 @@ static func top_ship(ci: CanvasItem, sh: Dictionary, px: float, colors: Dictiona
 		var fp := Vector2((0.5 - pp) * L, 0)
 		kreis(ci, fp, fr + rand * 0.6, um)
 		kreis(ci, fp, fr, Color(colors.house.darkened(0.25), al))
-		kreis(ci, fp, fr * 0.55, Color(0.08, 0.08, 0.09, al))
+		if fein:
+			kreis(ci, fp, fr * 0.55, Color(0.08, 0.08, 0.09, al))
 	var r := minf(B * 0.4, maxf(B * 0.22, st.main.cal * 0.016 * px))
 	var barrel_len: float = maxf(st.main.cal * 0.045 * px, r * 1.9)
 	var dicke := maxf(1.2, r * 0.3)
@@ -265,15 +269,17 @@ static func top_ship(ci: CanvasItem, sh: Dictionary, px: float, colors: Dictiona
 		var rot := Transform2D(t.angle, Vector2(x, 0))
 		var n := int(st.main_barrels)
 		var farbe: Color = Color("8a3a30") if t.disabled else colors.turret
-		for i in n:
-			var off := (i - (n - 1) / 2.0) * r * 0.45
-			ci.draw_line(rot * Vector2(r * 0.4, off), rot * Vector2(r * 0.5 + barrel_len, off), um, dicke + 1.6)
+		if fein:
+			for i in n:
+				var off := (i - (n - 1) / 2.0) * r * 0.45
+				ci.draw_line(rot * Vector2(r * 0.4, off), rot * Vector2(r * 0.5 + barrel_len, off), um, dicke + 1.6)
 		for i in n:
 			var off := (i - (n - 1) / 2.0) * r * 0.45
 			ci.draw_line(rot * Vector2(r * 0.4, off), rot * Vector2(r * 0.5 + barrel_len - 0.8, off), Color(farbe.darkened(0.2), al), dicke)
 		kreis(ci, Vector2(x, 0), r + rand * 0.7, um)
 		kreis(ci, Vector2(x, 0), r, Color(farbe, al))
-		kreis(ci, Vector2(x, 0) + Vector2(-r * 0.25, -r * 0.25), r * 0.4, Color(farbe.lightened(0.2), al))
+		if fein:
+			kreis(ci, Vector2(x, 0) + Vector2(-r * 0.25, -r * 0.25), r * 0.4, Color(farbe.lightened(0.2), al))
 
 
 ## Hull outline, bow = +x: pointed bow, rounded stern

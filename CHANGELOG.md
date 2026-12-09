@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 – 2026-12-09
+
+- Battle: ships that are small on screen are drawn with fewer details (no shadow, seams, barrel outlines),
+  about 20 % more frames per second in large battles.
+
 ## 0.1.0 – 2026-12-09
 
 First public version (Godot 4.7, Windows and Linux, offline).
