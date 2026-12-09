@@ -1,0 +1,6 @@
+godot/testdaten/welt_faelle.json
+export/
+godot/.godot/
+*.log
+.tmp/
+godot/testdaten/gefecht_faelle.json
