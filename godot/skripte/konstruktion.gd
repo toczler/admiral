@@ -271,7 +271,7 @@ func _render_stats() -> void:
 	var tip := []
 	for k in s.weights:
 		tip.append("■ %s: %s t" % [UI.t("weight." + k), UI.fmt(s.weights[k])])
-	_gewicht.tooltip_text = "\n".join(tip)
+	_gewicht.tooltip_text = UI.umbruch("\n".join(tip))
 	for k in s.weights:
 		var l := UI.label(_legende, "■ %s %s t" % [UI.t("weight." + k), UI.fmt(s.weights[k])], WEIGHT_COLORS.get(k, Color.GRAY), 11)
 		l.add_theme_color_override("font_color", WEIGHT_COLORS.get(k, Color.GRAY).lightened(0.25))
@@ -350,7 +350,7 @@ func set_designs(list: Array) -> void:
 		var unter := UI.label(nv, "%s · %s t · %d kn · %s %s" % [UI.hull_name(s), UI.fmt(s.displacement), int(s.speed), UI.fmt(s.cost), UI.waehrung], UI.MUTED, 12)
 		unter.clip_text = true
 		unter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		unter.tooltip_text = "%s · %d / %d mm · %s t · %s" % [UI.armament(s), int(s.belt), int(s.deck), UI.fmt(s.steel), UI.fmt_span(s.build_min)]
+		unter.tooltip_text = UI.umbruch("%s · %d / %d mm · %s t · %s" % [UI.armament(s), int(s.belt), int(s.deck), UI.fmt(s.steel), UI.fmt_span(s.build_min)])
 		unter.mouse_filter = Control.MOUSE_FILTER_PASS
 		for e in [["konstruktion", "de.edit", func(): _laden(id), ""], ["werft", "de.buildit", func(): haupt.bauen(id), ""], ["", "de.delete", func(): _loeschen(id), "danger"]]:
 			var b := UI.knopf(z, "✕" if e[0] == "" else "", e[2], e[3], UI.t(e[1]))

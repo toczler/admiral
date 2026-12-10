@@ -243,7 +243,7 @@ static func label(parent: Node, t: String, farbe_ = null, groesse: int = 0) -> L
 static func knopf(parent: Node, t: String, cb: Callable, art: String = "", tip: String = "") -> Button:
 	var b := Button.new()
 	b.text = t
-	b.tooltip_text = tip
+	b.tooltip_text = umbruch(tip)
 	b.focus_mode = Control.FOCUS_NONE
 	if art == "primary":
 		b.add_theme_color_override("font_color", Color("1a1408"))
@@ -346,7 +346,7 @@ static func bild(parent: Node, pfad: String, hoehe: float = 0) -> TextureRect:
 static func wert(parent: Node, sym: String, txt: String, tip: String = "", farbe_ = null, sym_farbe = null) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
-	h.tooltip_text = tip
+	h.tooltip_text = umbruch(tip)
 	h.mouse_filter = Control.MOUSE_FILTER_PASS
 	var std: Color = {"money": BRASS, "prestige": BRASS, "time": Color("e8eef4"), "sailors": ACCENT, "crew": Color("c9d4de")}.get(sym, Color("9fb4c8"))
 	h.add_child(Symbol.neu(sym, 16, sym_farbe if sym_farbe != null else std))
@@ -357,11 +357,28 @@ static func wert(parent: Node, sym: String, txt: String, tip: String = "", farbe
 	return h
 
 
+## Godot does not wrap tooltips: break long lines at spaces so a tooltip never gets wider than the window.
+static func umbruch(s: String, breite: int = 70) -> String:
+	if s.length() <= breite:
+		return s
+	var out := []
+	for zeile in s.split("\n"):
+		var akt := ""
+		for wort in zeile.split(" "):
+			if akt != "" and akt.length() + 1 + wort.length() > breite:
+				out.append(akt)
+				akt = wort
+			else:
+				akt = wort if akt == "" else akt + " " + wort
+		out.append(akt)
+	return "\n".join(out)
+
+
 ## Small "?" that shows a longer explanation as tooltip (instead of paragraphs on the page)
 static func hilfe(parent: Node, tip: String) -> Control:
 	var c := Symbol.neu("help", 18, Color("9fb4c8"))
 	c.mouse_filter = Control.MOUSE_FILTER_STOP
-	c.tooltip_text = html(tip).replace("[b]", "").replace("[/b]", "")
+	c.tooltip_text = umbruch(html(tip).replace("[b]", "").replace("[/b]", ""))
 	c.mouse_default_cursor_shape = Control.CURSOR_HELP
 	if parent != null:
 		parent.add_child(c)

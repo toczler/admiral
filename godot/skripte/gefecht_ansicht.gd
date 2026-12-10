@@ -178,12 +178,12 @@ func _baue_kopf() -> void:
 		titel.custom_minimum_size.x = 150
 	if g.admiral is Dictionary:
 		var nm: String = g.admiral.name
-		titel.tooltip_text = "⚑ %s %s: %s" % [g.admiral.rank, nm, ", ".join(g.admiral.get("skills", [])) if g.admiral.get("skills") else UI.t("b.adm.noskills")]
+		titel.tooltip_text = UI.umbruch("⚑ %s %s: %s" % [g.admiral.rank, nm, ", ".join(g.admiral.get("skills", [])) if g.admiral.get("skills") else UI.t("b.adm.noskills")])
 	uhr_label = UI.label(oben, "")
 	var wt := ("🌙 " if g.night else "") + "☁"
 	var wl := UI.label(oben, wt, UI.MUTED)
 	wl.mouse_filter = Control.MOUSE_FILTER_PASS
-	wl.tooltip_text = ((UI.t("b.night") + " · ") if g.night else "") + str(g.weather.name) + ((" · " + UI.t("b.limited")) if g.fog and not g.night else "") + "\n" + UI.t("b.weather.fog.tip" if g.fog else "b.weather.tip")
+	wl.tooltip_text = UI.umbruch(((UI.t("b.night") + " · ") if g.night else "") + str(g.weather.name) + ((" · " + UI.t("b.limited")) if g.fog and not g.night else "") + "\n" + UI.t("b.weather.fog.tip" if g.fog else "b.weather.tip"))
 	var sp0 := Control.new()
 	sp0.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	oben.add_child(sp0)
@@ -220,7 +220,7 @@ func _baue_kopf() -> void:
 	vol.custom_minimum_size.x = 64
 	vol.visible = not schmal
 	vol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	vol.tooltip_text = UI.t("b.volume")
+	vol.tooltip_text = UI.umbruch(UI.t("b.volume"))
 	vol.value_changed.connect(func(v): if klang: klang.set_volume(v))
 	oben.add_child(vol)
 	UI.knopf(oben, UI.t("outcome.retreat"), func():
@@ -252,7 +252,7 @@ func _baue_replay_leiste() -> void:
 	# Same layout as the battle header: title (clipped), clock, button groups, the time slider takes the rest.
 	var titel_text := "%s: %s" % [UI.t("ge.replay"), g.mission.get("title", "")]
 	var titel := UI.label(oben, "▶ " + str(g.mission.get("title", "")), UI.BRASS, 16)
-	titel.tooltip_text = titel_text
+	titel.tooltip_text = UI.umbruch(titel_text)
 	titel.mouse_filter = Control.MOUSE_FILTER_PASS
 	if get_viewport().get_visible_rect().size.x < 1150:
 		titel.clip_text = true
@@ -1051,7 +1051,7 @@ func _zeige_ergebnis(result, fehler) -> void:
 		for s in teil[1]:
 			var zl := HBoxContainer.new()
 			zl.add_theme_constant_override("separation", 6)
-			zl.tooltip_text = "%s · %s %d · %s %s" % [UI.hull_type(s.stats.hull), UI.t("rep.col.hits"), int(s.hits), UI.t("rep.col.damage"), UI.fmt(s.dealt)]
+			zl.tooltip_text = UI.umbruch("%s · %s %d · %s %s" % [UI.hull_type(s.stats.hull), UI.t("rep.col.hits"), int(s.hits), UI.t("rep.col.damage"), UI.fmt(s.dealt)])
 			zl.mouse_filter = Control.MOUSE_FILTER_PASS
 			sv.add_child(zl)
 			var typ: String = {"bb": "capital", "bc": "capital", "ca": "cruiser", "cl": "cruiser", "dd": "dd"}.get(str(s.stats.hull), "cruiser")
@@ -1099,7 +1099,7 @@ func _frage(text: String, ok: Callable) -> void:
 func _knopf(parent: Node, text: String, cb: Callable, aktiv: bool = false, tip: String = "", aus: bool = false) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.tooltip_text = tip
+	b.tooltip_text = UI.umbruch(tip)
 	b.focus_mode = Control.FOCUS_NONE
 	b.disabled = aus
 	b.add_theme_font_size_override("font_size", 12)
@@ -1268,7 +1268,7 @@ func _orders(parent: Node, own: Array) -> void:
 			["b.o.dc", "dc", [["auto", "b.dc.auto"], ["on", "b.dc.on"], ["off", "b.dc.off"]], "b.o.dc.tip"]]:
 		var f := UI.fluss(parent)
 		var l := UI.label(f, UI.t(zeile[0]), UI.MUTED, 12)
-		l.tooltip_text = UI.t(zeile[3], {"eff": 75, "save": 55})
+		l.tooltip_text = UI.umbruch(UI.t(zeile[3], {"eff": 75, "save": 55}))
 		var feld: String = {"ammo": "ammo", "fire": "fireMode", "dc": "dcMode"}[zeile[1]]
 		for opt in zeile[2]:
 			_knopf(f, UI.t(opt[1]), _befehl(zeile[1], opt[0]), own.all(func(s): return s[feld] == opt[0]))
@@ -1288,7 +1288,7 @@ func _ship_info(parent: Node, s: Dictionary) -> void:
 	var hb := UI.balken(hz, s.hp / s.maxHp, 200)
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UI.label(hz, "%s / %s" % [UI.fmt(s.hp), UI.fmt(s.maxHp)], UI.MUTED, 12)
-	hz.tooltip_text = UI.t("b.i.struct")
+	hz.tooltip_text = UI.umbruch(UI.t("b.i.struct"))
 	var g_: Dictionary = s.stats.main
 	var hdg := fmod(fmod(s.heading / G.DEG, 360) + 450, 360)
 	var raster := GridContainer.new()
@@ -1346,7 +1346,7 @@ func _ship_info(parent: Node, s: Dictionary) -> void:
 	var arc_name := {"fore": UI.t("b.arc.fore"), "mid": UI.t("b.arc.mid"), "aft": UI.t("b.arc.aft")}
 	var tz := UI.fluss(parent)
 	var kopf := UI.label(tz, "%d×%d %s" % [int(s.stats.main_turrets), int(s.stats.main_barrels), UI.cal_name(g_.cal)], UI.MUTED, 12)
-	kopf.tooltip_text = UI.t("b.i.range", {"km": UI.fmt(g_.range / 1000, 1)})
+	kopf.tooltip_text = UI.umbruch(UI.t("b.i.range", {"km": UI.fmt(g_.range / 1000, 1)}))
 	kopf.mouse_filter = Control.MOUSE_FILTER_PASS
 	for t in s.turrets:
 		var st: String
@@ -1393,7 +1393,7 @@ func _flotte_aktualisieren() -> void:
 			var f: float = x.hp / maxf(1, x.maxHp)
 			if absf(b.value - f) > 0.0005:
 				b.value = f
-				b.tooltip_text = "%s / %s" % [UI.fmt(x.hp), UI.fmt(x.maxHp)]
+				b.tooltip_text = UI.umbruch("%s / %s" % [UI.fmt(x.hp), UI.fmt(x.maxHp)])
 				(b.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = UI.GOOD if f > 0.6 else (UI.WARN if f > 0.3 else UI.BAD)
 
 
@@ -1417,7 +1417,7 @@ func _flotte() -> void:
 			b.add_theme_font_size_override("font_size", 12)
 			var form := (" · " + UI.t("b.abreast" if x.get("slot") else "b.line")) if x.follow != null else ""
 			b.text = "%s  %s%s" % [x.name, UI.hull_type(x.stats.hull), form]
-			b.tooltip_text = UI.t("b.row.tip")
+			b.tooltip_text = UI.umbruch(UI.t("b.row.tip"))
 			var col := Color("f3c2ba") if side == "enemy" else UI.TEXT
 			if x.sunk:
 				col = Color(0.5, 0.5, 0.5)
