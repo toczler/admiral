@@ -187,7 +187,7 @@ func _baue_kopf() -> void:
 	oben.add_child(sp0)
 	# time: pause and speeds as one group
 	var zeit := _gruppe(oben)
-	pause_knopf = UI.knopf(zeit, "⏸", func(): if not g.setup: paused = not paused; _update_top(), "small", UI.t("b.pause.tip"))
+	pause_knopf = _symbol_knopf(zeit, "pause", func(): if not g.setup: paused = not paused; _update_top(), UI.t("b.pause.tip"))
 	for i in G.SPEEDS.size():
 		var b := UI.knopf(zeit, "%d×" % G.SPEEDS[i], func(): _speed(i), "small")
 		speed_knoepfe.append(b)
@@ -227,6 +227,17 @@ func _baue_kopf() -> void:
 	_update_top()
 
 
+## Small button with a drawn symbol instead of text (meta "symbol" to switch it later)
+func _symbol_knopf(parent: Node, sym: String, cb: Callable, tip: String) -> Button:
+	var b := UI.knopf(parent, "", cb, "small", tip)
+	b.custom_minimum_size = Vector2(38, 30)
+	var sy := Symbol.neu(sym, 16, Color("c9d4de"))
+	sy.position = Vector2(11, 7)
+	b.add_child(sy)
+	b.set_meta("symbol", sy)
+	return b
+
+
 ## Buttons that belong together sit next to each other without gaps
 func _gruppe(parent: Node) -> HBoxContainer:
 	var h := HBoxContainer.new()
@@ -236,26 +247,35 @@ func _gruppe(parent: Node) -> HBoxContainer:
 
 
 func _baue_replay_leiste() -> void:
-	UI.label(oben, "▶ %s: %s" % [UI.t("ge.replay"), g.mission.get("title", "")], UI.BRASS, 16)
+	# Same layout as the battle header: title (clipped), clock, button groups, the time slider takes the rest.
+	var titel_text := "%s: %s" % [UI.t("ge.replay"), g.mission.get("title", "")]
+	var titel := UI.label(oben, "▶ " + str(g.mission.get("title", "")), UI.BRASS, 16)
+	titel.tooltip_text = titel_text
+	titel.mouse_filter = Control.MOUSE_FILTER_PASS
+	if get_viewport().get_visible_rect().size.x < 1150:
+		titel.clip_text = true
+		titel.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		titel.custom_minimum_size.x = 150
 	uhr_label = UI.label(oben, "")
-	UI.knopf(oben, "⏮", func(): rtime = 0; rplaying = true; _update_top(), "small", UI.t("b.r.restart"))
-	r_play = UI.knopf(oben, "⏸", func():
+	var lauf := _gruppe(oben)
+	_symbol_knopf(lauf, "restart", func(): rtime = 0; rplaying = true; _update_top(), UI.t("b.r.restart"))
+	r_play = _symbol_knopf(lauf, "pause", func():
 		if rtime >= rend:
 			rtime = 0
 		rplaying = not rplaying
-		_update_top(), "small", UI.t("b.r.play"))
+		_update_top(), UI.t("b.r.play"))
+	var tempo := _gruppe(oben)
 	for i in REPLAY_SPEEDS.size():
-		speed_knoepfe.append(UI.knopf(oben, "%d×" % REPLAY_SPEEDS[i], func(): rspeed = i; _update_top(), "small"))
+		speed_knoepfe.append(UI.knopf(tempo, "%d×" % REPLAY_SPEEDS[i], func(): rspeed = i; _update_top(), "small"))
 	r_slider = HSlider.new()
 	r_slider.min_value = 0
 	r_slider.max_value = maxf(1, rend)
-	r_slider.custom_minimum_size.x = 260
+	r_slider.custom_minimum_size.x = 120
+	r_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r_slider.size_flags_stretch_ratio = 1.5
 	r_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	r_slider.value_changed.connect(func(v): rtime = v)   # user input only, the game sets the value without a signal
 	oben.add_child(r_slider)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	oben.add_child(sp)
 	UI.knopf(oben, UI.t("common.close"), func(): _schliessen(null), "primary")
 	_update_top()
 
@@ -263,7 +283,7 @@ func _baue_replay_leiste() -> void:
 func _update_top() -> void:
 	if replay_mode:
 		if r_play:
-			r_play.text = "⏸" if rplaying else "▶"
+			r_play.get_meta("symbol").setzen("pause" if rplaying else "play")
 		for i in speed_knoepfe.size():
 			speed_knoepfe[i].button_pressed = false
 			speed_knoepfe[i].modulate = UI.BRASS if i == rspeed else Color.WHITE
