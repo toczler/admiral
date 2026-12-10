@@ -146,6 +146,7 @@
  "nation.card": "{navy} · Währung {currency} · Gegner: {enemy}",
  "nation.hint": "Du führst die {navy} ({short}) im Schauplatz {theatre} gegen {enemy}. Lieber eine andere Marine?",
  "nation.switch": "Nation wechseln",
+ "nation.pick": "Diese Marine führen",
  "werft.slips": "Auf den Hellingen",
  "werft.docks": "Docks belegt: {used} / {total} · Werft-Kapazität: bis {max} t",
  "werft.cancel": "Abbrechen",

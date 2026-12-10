@@ -800,14 +800,24 @@ func _zeige_briefing() -> void:
 		meta += " · " + UI.t("stf.badge", {"n": UI.roemisch(int(m.stufe))})
 	UI.text(v, meta, true)
 	UI.text(v, "[b]%s[/b] %s" % [UI.t("b.task"), UI.esc(goal)])
-	UI.text(v, "%s  %s\n%s" % [UI.farbe("[b]" + UI.t("b.own") + "[/b]", Color("8fd0ff")), UI.t("b.ships", {"n": own.n, "t": UI.fmt(own.t)}), UI.esc(own.kinds)])
-	UI.text(v, "%s  %s\n%s" % [UI.farbe("[b]" + UI.t("b.foe") + "[/b]", Color("ff8a7a")), UI.t("b.ships", {"n": foe.n, "t": UI.fmt(foe.t)}), UI.esc(foe.kinds)])
+	# both forces side by side: number, tonnage, ship types in the tooltip
+	var kraefte := HBoxContainer.new()
+	kraefte.add_theme_constant_override("separation", 24)
+	v.add_child(kraefte)
+	for e in [[own, "b.own", Color("8fd0ff")], [foe, "b.foe", Color("ff8a7a")]]:
+		var kv := VBoxContainer.new()
+		kv.add_theme_constant_override("separation", 0)
+		kraefte.add_child(kv)
+		UI.label(kv, UI.t(e[1]), e[2], 14)
+		var wz := UI.zeile(kv)
+		UI.wert(wz, "flotte", str(e[0].n), e[0].kinds, UI.TEXT, e[2])
+		UI.wert(wz, "disp", "%s t" % UI.fmt(e[0].t), e[0].kinds, UI.TEXT, e[2])
 	var ter := _terrain_text()
 	if ter != "":
 		UI.text(v, ter, false, UI.WARN)
-	UI.text(v, UI.t("b.brief.help", {"course": UI.t("b.brief.course.mouse"), "target": UI.t("b.brief.target.mouse"), "km": UI.fmt(g.start_distance() / 1000)}), true)
 	var h := UI.zeile(aussen)
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	UI.hilfe(h, UI.t("b.brief.help", {"course": UI.t("b.brief.course.mouse"), "target": UI.t("b.brief.target.mouse"), "km": UI.fmt(g.start_distance() / 1000)})).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UI.knopf(h, "⚓ %s (%s)" % [UI.t("b.start"), UI.t("b.space")], _start_fight, "primary")
 	var hide_k := UI.knopf(h, UI.t("b.hide"), Callable(), "", UI.t("b.hide.tip"))
 	hide_k.pressed.connect(func():
@@ -815,8 +825,12 @@ func _zeige_briefing() -> void:
 		hide_k.text = UI.t("b.hide" if sc.visible else "b.show"))
 	var hoehe := func():
 		if is_instance_valid(sc):
-			sc.custom_minimum_size.y = clampf(karte.size.y - 150, 120, 520)
+			# as tall as the content, at most what the map leaves free
+			sc.custom_minimum_size.y = minf(v.get_combined_minimum_size().y, clampf(karte.size.y - 150, 120, 520))
+			if briefing != null and is_instance_valid(briefing):
+				briefing.size.y = 0   # shrink the panel to its content again
 	karte.resized.connect(hoehe)
+	v.minimum_size_changed.connect(hoehe)
 	hoehe.call_deferred()
 
 
@@ -854,11 +868,15 @@ func _zeige_ergebnis(result, fehler) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.add_child(center)
 	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(minf(760, size.x - 40), minf(size.y - 60, 680))
+	p.custom_minimum_size = Vector2(minf(820, size.x - 40), minf(size.y - 40, 680))
 	center.add_child(p)
+	# scrolling content, the button row stays at the bottom
+	var aussen := VBoxContainer.new()
+	p.add_child(aussen)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	p.add_child(sc)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	aussen.add_child(sc)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(v)
@@ -870,11 +888,10 @@ func _zeige_ergebnis(result, fehler) -> void:
 		elif outcome == "defeat":
 			bild = "niederlage"
 	if bild:
-		UI.bild(v, "res://bilder/ereignisse/%s.jpg" % bild, 160)
+		UI.bild(v, "res://bilder/ereignisse/%s.jpg" % bild, 110)
 	var titel := UI.ueberschrift(v, UI.t("b.title." + outcome))
 	titel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var sunk_n := foes.filter(func(s): return s.sunk).size()
-	UI.text(v, "[center]%s[/center]" % UI.t("b.res.summary", {"min": int(g.time / 60), "n": sunk_n, "of": foes.size()}), true)
 	var sunk_t := 0.0
 	for s in foes:
 		if s.sunk:
@@ -883,15 +900,26 @@ func _zeige_ergebnis(result, fehler) -> void:
 	for s in own:
 		if s.sunk:
 			lost_t += s.stats.displacement
-	var bil := UI.t("b.res.tonnage", {"sunk": "[b]%s t[/b]" % UI.fmt(sunk_t), "lost": "[b]%s t[/b]" % UI.fmt(lost_t)})
-	if lost_t:
-		bil += " · " + UI.t("b.res.ratio", {"r": "[b]%s : 1[/b]" % UI.fmt(sunk_t / lost_t, 1)})
-	UI.text(v, "[center]%s[/center]" % bil)
+	# key figures as one row of icons; the sentences are in the tooltips
+	var zahlen := HFlowContainer.new()
+	zahlen.alignment = FlowContainer.ALIGNMENT_CENTER
+	zahlen.add_theme_constant_override("h_separation", 26)
+	v.add_child(zahlen)
+	var gross := func(sym: String, txt: String, tip: String, c = null, sc_ = null):
+		var w := UI.wert(zahlen, sym, txt, UI.html(tip).replace("[b]", "").replace("[/b]", ""), c, sc_)
+		w.get_child(0).custom_minimum_size = Vector2(22, 22)
+		w.get_child(1).add_theme_font_size_override("font_size", 18)
+	gross.call("time", "%d min" % int(g.time / 60), UI.t("b.res.summary", {"min": int(g.time / 60), "n": sunk_n, "of": foes.size()}))
+	gross.call("target", "%d / %d" % [sunk_n, foes.size()], UI.t("b.res.summary", {"min": int(g.time / 60), "n": sunk_n, "of": foes.size()}), UI.GOOD if sunk_n else UI.TEXT)
+	var bil := UI.t("b.res.tonnage", {"sunk": UI.fmt(sunk_t) + " t", "lost": UI.fmt(lost_t) + " t"})
+	gross.call("disp", "%s / %s t" % [UI.fmt(sunk_t), UI.fmt(lost_t)], bil)
+	var z := []
 	if exercise:
-		UI.text(v, "[center]%s[/center]" % UI.t("b.res.exercise"))
+		z.append(UI.t("b.res.exercise"))
 	elif result is Dictionary:
-		var z := [UI.t("b.res.prize", {"money": "[b]%s %s[/b]" % [UI.fmt(result.money), UI.waehrung], "steel": "[b]%s[/b]" % UI.fmt(result.steel)})
-			+ " · %s %s%s" % [UI.t("res.prestige"), "+" if result.prestige >= 0 else "", UI.fmt(result.prestige)]]
+		gross.call("money", "%s %s" % [UI.fmt(result.money), UI.waehrung], UI.t("b.res.prize", {"money": UI.fmt(result.money), "steel": UI.fmt(result.steel)}), UI.BRASS)
+		gross.call("steel", "%s t" % UI.fmt(result.steel), UI.t("res.steel"))
+		gross.call("prestige", "%s%s" % ["+" if result.prestige >= 0 else "", UI.fmt(result.prestige)], UI.t("res.prestige"), UI.BRASS)
 		if result.get("fog_bonus"):
 			z.append(UI.farbe(UI.t("b.res.fogbonus"), UI.GOOD))
 		if int(result.get("stufe", 1)) > 1:
@@ -913,36 +941,53 @@ func _zeige_ergebnis(result, fehler) -> void:
 			z.append(UI.t("b.res.ammo", {"n": "%s %s" % [UI.fmt(result.ammo_cost), UI.waehrung], "t": UI.fmt(result.ammo_t)}))
 		if result.get("damaged") is Array and result.damaged.size():
 			z.append(UI.t("b.res.repair", {"list": ", ".join(result.damaged)}))
-		UI.text(v, "[center]%s[/center]" % "\n".join(z))
 	if forts.size():
-		var s := UI.t("b.res.forts", {"n": "[b]%d" % forts.filter(func(x): return x.sunk).size(), "of": "%d[/b]" % forts.size()})
-		UI.text(v, "[center]%s[/center]" % s)
+		z.append(UI.t("b.res.forts", {"n": "[b]%d" % forts.filter(func(x): return x.sunk).size(), "of": "%d[/b]" % forts.size()}))
 	if own_m.size():
-		var s := UI.t("b.res.landing" if g.mission.get("convoy") == "landing" else "b.res.convoy",
-			{"n": "[b]%d" % own_m.filter(func(x): return x.get("escaped") or x.get("landed")).size(), "of": "%d[/b]" % own_m.size()})
-		UI.text(v, "[center]%s[/center]" % s)
+		z.append(UI.t("b.res.landing" if g.mission.get("convoy") == "landing" else "b.res.convoy",
+			{"n": "[b]%d" % own_m.filter(func(x): return x.get("escaped") or x.get("landed")).size(), "of": "%d[/b]" % own_m.size()}))
+	if z.size():
+		UI.text(v, "[center]%s[/center]" % "\n".join(z), true)
 	if fehler != null:
 		UI.text(v, UI.t("b.res.error", {"error": UI.esc(fehler)}), false, UI.BAD)
+	# own and enemy ships side by side, one compact row each
+	var spalten := HBoxContainer.new()
+	spalten.add_theme_constant_override("separation", 20)
+	v.add_child(spalten)
 	for teil in [["rep.own", own], ["rep.enemy", foes]]:
-		UI.ueberschrift(v, UI.t(teil[0]), false)
-		var kopf := [UI.t("col.name"), UI.t("col.type"), UI.t("col.condition"), UI.t("rep.col.hits"), UI.t("rep.col.damage")]
-		if teil[0] == "rep.own":
-			kopf.append(UI.t("rep.col.xp"))
-		var zeilen := []
+		var sv := VBoxContainer.new()
+		sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sv.add_theme_constant_override("separation", 2)
+		spalten.add_child(sv)
+		UI.ueberschrift(sv, UI.t(teil[0]), false)
 		for s in teil[1]:
-			var zust
+			var zl := HBoxContainer.new()
+			zl.add_theme_constant_override("separation", 6)
+			zl.tooltip_text = "%s · %s %d · %s %s" % [UI.hull_type(s.stats.hull), UI.t("rep.col.hits"), int(s.hits), UI.t("rep.col.damage"), UI.fmt(s.dealt)]
+			zl.mouse_filter = Control.MOUSE_FILTER_PASS
+			sv.add_child(zl)
+			var typ: String = {"bb": "capital", "bc": "capital", "ca": "cruiser", "cl": "cruiser", "dd": "dd"}.get(str(s.stats.hull), "cruiser")
+			zl.add_child(Symbol.neu(typ, 22, Color("8fd0ff") if s.side == "player" else Color("e8907e")))
+			var nl := UI.label(zl, s.name, UI.MUTED if s.sunk else UI.TEXT, 14)
+			nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nl.clip_text = true
+			nl.mouse_filter = Control.MOUSE_FILTER_PASS
 			if s.sunk:
-				zust = UI.farbe("[b]%s[/b]" % UI.t("rep.sunk"), UI.BAD if s.side == "player" else UI.GOOD)
+				UI.label(zl, UI.t("rep.sunk"), UI.BAD if s.side == "player" else UI.GOOD, 12)
 			elif s.get("escaped"):
-				zust = UI.t("b.escaped")
+				UI.label(zl, UI.t("b.escaped"), UI.MUTED, 12)
 			else:
-				zust = UI.hp_balken(s.hp, s.maxHp)
-			var z := [UI.esc(s.name), UI.hull_type(s.stats.hull), zust, str(int(s.hits)), UI.fmt(s.dealt)]
-			if teil[0] == "rep.own":
-				z.append(("+%d" % int(result.xp[s.name])) if (result is Dictionary and result.get("xp") is Dictionary and result.xp.has(s.name)) else "–")
-			zeilen.append(z)
-		UI.tabelle(v, kopf, zeilen)
-	var h := UI.zeile(v)
+				var hb := UI.hp_balken(s.hp, s.maxHp)
+				hb.custom_minimum_size.x = 70
+				zl.add_child(hb)
+			var tr := UI.label(zl, str(int(s.hits)), UI.MUTED, 12)
+			tr.custom_minimum_size.x = 26
+			tr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			if teil[0] == "rep.own" and result is Dictionary and result.get("xp") is Dictionary and result.xp.has(s.name):
+				var xl := UI.label(zl, "+%d" % int(result.xp[s.name]), UI.BRASS, 12)
+				xl.custom_minimum_size.x = 38
+				xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var h := UI.zeile(aussen)
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	UI.knopf(h, UI.t("b.res.back"), func(): _schliessen(result), "primary")
 

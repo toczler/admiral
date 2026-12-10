@@ -73,7 +73,7 @@ func _ready() -> void:
 	_testargumente()
 
 
-## Test helpers: --fenster=<W>x<H> --tab=<page> --dev=<action,…> --gefecht --zoom=<factor> --screenshot=<file.png> (then quit)
+## Test helpers: --fenster=<W>x<H> --dialog=umbau|bericht|akte|nation --tab=<page> --dev=<action,…> --gefecht --zoom=<factor> --screenshot=<file.png> (then quit)
 func _testargumente() -> void:
 	var args := {}
 	for a in OS.get_cmdline_user_args():
@@ -122,6 +122,25 @@ func _testargumente() -> void:
 		if archive.size():
 			_replay(archive[0].id)
 			_gefecht.rtime = float(args.wiederholung) if args.wiederholung != "" else 300.0
+	if args.has("dialog"):
+		await get_tree().process_frame
+		if _gefecht != null and is_instance_valid(_gefecht) and args.dialog == "bericht":
+			_gefecht._schliessen(null)
+			await get_tree().process_frame
+			_load_archive()
+		match args.dialog:
+			"umbau":
+				for x in st.ships:
+					if x.status == "bereit" and x.stats.hull == "dd":
+						_show_refit(x.id)
+						break
+			"bericht":
+				if archive.size():
+					_show_report(archive[0].id)
+			"akte":
+				_show_admiral(st.admirals[0].id)
+			"nation":
+				_neues_spiel(true)
 	if args.has("screenshot"):
 		await get_tree().create_timer(float(args.get("warten", "2.5"))).timeout
 		print("FPS %d" % Engine.get_frames_per_second())
@@ -508,8 +527,9 @@ func fenster(breite: float = 820) -> VBoxContainer:
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.add_child(c)
 	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(minf(breite, size.x - 40), minf(size.y - 60, 700))
+	p.custom_minimum_size = Vector2(minf(breite, size.x - 40), 0)
 	c.add_child(p)
+	var max_h := minf(size.y - 60, 700) - 50   # room for the close row and padding
 	var aussen := VBoxContainer.new()
 	p.add_child(aussen)
 	var z := HBoxContainer.new()
@@ -527,6 +547,13 @@ func fenster(breite: float = 820) -> VBoxContainer:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(v)
 	v.set_meta("dim", dim)
+	# The dialog grows with its content and scrolls only beyond the window height.
+	var hoehe := func():
+		if is_instance_valid(v) and is_instance_valid(sc):
+			sc.custom_minimum_size.y = minf(v.get_combined_minimum_size().y, max_h)
+			p.size.y = 0
+	v.minimum_size_changed.connect(hoehe)
+	hoehe.call_deferred()
 	return v
 
 
@@ -963,11 +990,13 @@ func _neues_spiel(fresh: bool) -> void:
 				var kk := UI.karte(h[i % 2])
 				var kz := UI.zeile(kk)
 				kz.add_child(Flagge.neu(m.id, 24))
-				UI.label(kz, m.name, UI.BRASS, 16)
-				UI.text(kk, UI.t("nation.card", {"navy": m.navy, "currency": "%s (%s)" % [m.currencyName, m.currency], "enemy": m.enemyName}), true)
+				var nl := UI.label(kz, m.name, UI.BRASS, 16)
+				nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				nl.tooltip_text = UI.t("nation.card", {"navy": m.navy, "currency": "%s (%s)" % [m.currencyName, m.currency], "enemy": m.enemyName})
+				nl.mouse_filter = Control.MOUSE_FILTER_PASS
 				UI.text(kk, UI.farbe("＋ " + UI.esc(m.bonus), UI.GOOD) + "\n" + UI.farbe("− " + UI.esc(m.weakness), UI.BAD), true)
 				var nid = m.id
-				UI.knopf(kk, UI.t("nation.choose"), func():
+				UI.knopf(kz, UI.t("nation.pick"), func():
 					v.get_meta("dim").queue_free()
 					if api("newgame", {"nation": nid}) != null:
 						Speicher.ablage_leeren()
@@ -1154,13 +1183,13 @@ func _render_seekarte() -> void:
 	var sp := HBoxContainer.new()
 	sp.add_theme_constant_override("separation", 12)
 	s.add_child(sp)
-	var k := UI.karte(sp, UI.t("map.title", {"theatre": cfg.nation.theatre.name}))
+	var k := UI.karte(sp)
 	k.get_parent().size_flags_stretch_ratio = 2.0
+	UI.ueberschrift_hilfe(k, UI.t("map.title", {"theatre": cfg.nation.theatre.name}), _tip(UI.t("map.help", {"thr": thr})))
 	var karte := Seekarte.new()
 	k.add_child(karte)
 	karte.setzen(cfg, st)
 	karte.mission_gewaehlt.connect(_zur_mission)
-	UI.text(k, UI.t("map.help", {"thr": thr}), true)
 	var r := UI.karte(sp, UI.t("map.regions"))
 	var total := 0
 	for key in cfg.regions:
@@ -1536,28 +1565,43 @@ func _show_refit(id) -> void:
 	if ship == null or r == null:
 		return
 	var res := _live()
-	var v := fenster(900)
-	UI.ueberschrift(v, UI.t("refit.title", {"name": ship.name}))
-	UI.text(v, UI.t("refit.now", {"what": "%s · %s · %s t · %s" % [UI.esc(ship.design_name), UI.hull_name(ship.stats), UI.fmt(ship.stats.displacement), UI.armament(ship.stats)], "rank": UI.rank_name(ship.rank)}), true)
+	var v := fenster(760)
+	UI.ueberschrift_hilfe(v, UI.t("refit.title", {"name": ship.name}),
+		_tip(UI.t("refit.now", {"what": "%s · %s · %s t · %s" % [ship.design_name, UI.hull_name(ship.stats), UI.fmt(ship.stats.displacement), UI.armament(ship.stats)], "rank": UI.rank_name(ship.rank)})))
+	# Current ship as a reference line
+	var heute := UI.zeile(v)
+	UI.wert(heute, _typ_symbol(ship.stats.hull), ship.design_name, UI.hull_name(ship.stats), UI.MUTED, UI.MUTED)
+	UI.wert(heute, "disp", "%s t" % UI.fmt(ship.stats.displacement), UI.t("col.disp"), UI.MUTED, UI.MUTED)
+	UI.wert(heute, "speed", "%d kn" % int(ship.stats.speed), UI.t("col.speed"), UI.MUTED, UI.MUTED)
+	UI.wert(heute, "armour", "%d / %d mm" % [int(ship.stats.belt), int(ship.stats.deck)], UI.t("col.armour"), UI.MUTED, UI.MUTED)
+	UI.wert(heute, "guns", UI.armament(ship.stats), UI.t("col.armament"), UI.MUTED, UI.MUTED)
 	if r.options.is_empty():
 		UI.text(v, UI.t("refit.none"), true)
 		return
-	var zeilen := []
 	for o in r.options:
 		var ok: bool = res.money >= o.cost and res.steel >= o.steel and res.sailors >= o.crew
 		var oid = o.id
-		var b := Button.new()
-		b.text = UI.t("flotte.refit")
-		b.disabled = not ok
-		b.tooltip_text = "" if ok else UI.t("refit.nores")
-		b.pressed.connect(func():
+		var kk := UI.karte(v)
+		var kz := UI.zeile(kk)
+		var nl := UI.label(kz, o.name, UI.BRASS, 16)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var b := UI.knopf(kz, UI.t("flotte.refit"), func():
 			if api("ship/refit", {"id": id, "design_id": oid}) != null:
 				v.get_meta("dim").queue_free()
 				toast(UI.t("refit.started", {"name": ship.name}), "good")
-				refresh())
-		zeilen.append(["[b]%s[/b]" % UI.esc(o.name), UI.fmt(o.stats.displacement), str(int(o.stats.speed)), UI.armament(o.stats), "%d / %d" % [int(o.stats.belt), int(o.stats.deck)],
-			"%s %s" % [UI.fmt(o.cost), UI.waehrung], "%s t%s" % [UI.fmt(o.steel), ("\n" + UI.t("refit.sailors", {"n": UI.fmt(o.crew)})) if o.crew else ""], UI.fmt_span(o.minutes), b])
-	UI.tabelle(v, [UI.t("refit.col.design"), "t", "kn", UI.t("col.armament"), UI.t("col.armour"), UI.t("col.cost"), UI.t("res.steel"), UI.t("refit.col.time"), ""], zeilen)
+				refresh(), "primary", "" if ok else UI.t("refit.nores"))
+		b.disabled = not ok
+		var werte := UI.zeile(kk)
+		UI.wert(werte, "disp", "%s t" % UI.fmt(o.stats.displacement), UI.t("col.disp"))
+		UI.wert(werte, "speed", "%d kn" % int(o.stats.speed), UI.t("col.speed"))
+		UI.wert(werte, "armour", "%d / %d mm" % [int(o.stats.belt), int(o.stats.deck)], UI.t("col.armour"))
+		UI.wert(werte, "guns", UI.armament(o.stats), UI.t("col.armament"))
+		var kosten := UI.zeile(kk)
+		UI.wert(kosten, "money", UI.fmt(o.cost), UI.t("col.cost"), UI.TEXT if res.money >= o.cost else UI.BAD)
+		UI.wert(kosten, "steel", "%s t" % UI.fmt(o.steel), UI.t("res.steel"), UI.TEXT if res.steel >= o.steel else UI.BAD)
+		if o.crew:
+			UI.wert(kosten, "crew", "+%s" % UI.fmt(o.crew), UI.t("refit.sailors", {"n": UI.fmt(o.crew)}), UI.TEXT if res.sailors >= o.crew else UI.BAD)
+		UI.wert(kosten, "time", UI.fmt_span(o.minutes), UI.t("refit.col.time"))
 
 
 # ---------------------------------------------------------------------------
@@ -1928,6 +1972,11 @@ func _render_gefecht() -> void:
 
 
 ## Icon for a hull type: capital ship, cruiser or destroyer
+## Game text (HTML/BBCode) as a plain tooltip
+func _tip(s: String) -> String:
+	return UI.html(s).replace("[b]", "").replace("[/b]", "")
+
+
 func _typ_symbol(hull) -> String:
 	return {"bb": "capital", "bc": "capital", "ca": "cruiser", "cl": "cruiser", "dd": "dd"}.get(str(hull), "cruiser")
 
@@ -2031,13 +2080,23 @@ func _show_report(id) -> void:
 	var res: Dictionary = r.result
 	var v := fenster(900)
 	UI.ueberschrift(v, "%s – %s" % [res.title, UI.t("outcome." + res.outcome)])
-	var meta := "%s · %s · %s · %s · %s" % [UI.fmt_clock(r.finished), UI.esc(res.get("region", "")), UI.esc(res.get("weather", "")),
-		UI.t("rep.duration", {"t": Gefecht.fmt_t(res.duration)}), UI.t("rep.prize", {"money": "%s %s" % [UI.fmt(res.money), UI.waehrung], "steel": UI.fmt(res.steel)})]
+	# Key facts as one icon row; the full wording sits in the tooltips.
+	var meta := HFlowContainer.new()
+	meta.add_theme_constant_override("h_separation", 16)
+	v.add_child(meta)
+	var preis := UI.t("rep.prize", {"money": "%s %s" % [UI.fmt(res.money), UI.waehrung], "steel": UI.fmt(res.steel)})
+	UI.wert(meta, "year", UI.fmt_clock(r.finished), "")
+	UI.wert(meta, "seekarte", res.get("region", ""), "")
+	UI.wert(meta, "eye", res.get("weather", ""), UI.t("ge.col.weather"))
+	UI.wert(meta, "time", Gefecht.fmt_t(res.duration), UI.t("rep.duration", {"t": Gefecht.fmt_t(res.duration)}))
+	UI.wert(meta, "money", "+%s" % UI.fmt(res.money), preis, UI.GOOD)
+	UI.wert(meta, "steel", "+%s t" % UI.fmt(res.steel), preis, UI.GOOD)
 	if res.get("ammo_cost"):
-		meta += " · " + UI.t("b.res.ammo", {"n": "%s %s" % [UI.fmt(res.ammo_cost), UI.waehrung], "t": UI.fmt(res.ammo_t)})
+		UI.wert(meta, "munition", "−%s" % UI.fmt(res.ammo_cost),
+			_tip(UI.t("b.res.ammo", {"n": "%s %s" % [UI.fmt(res.ammo_cost), UI.waehrung], "t": UI.fmt(res.ammo_t)})), UI.BAD)
 	if res.get("control_change"):
-		meta += " · " + UI.t("rep.influence", {"n": "%s%s" % ["+" if res.control_change > 0 else "", UI.fmt(res.control_change)]})
-	UI.text(v, meta, true)
+		var cc := "%s%s" % ["+" if res.control_change > 0 else "", UI.fmt(res.control_change)]
+		UI.wert(meta, "target", cc + " %", _tip(UI.t("rep.influence", {"n": cc})), UI.GOOD if res.control_change > 0 else UI.BAD)
 	UI.ueberschrift(v, UI.t("rep.own"), false)
 	var zeilen := []
 	for o in res.own:

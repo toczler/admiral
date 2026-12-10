@@ -146,6 +146,7 @@
  "nation.card": "{navy} · Currency {currency} · Enemy: {enemy}",
  "nation.hint": "You command the {navy} ({short}) in the {theatre} theatre against {enemy}. Prefer another navy?",
  "nation.switch": "Change nation",
+ "nation.pick": "Command this navy",
  "werft.slips": "On the slipways",
  "werft.docks": "Docks in use: {used} / {total} · Yard capacity: up to {max} t",
  "werft.cancel": "Cancel",
