@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1 – 2026-12-10
+
+- Saving in Godot's binary format, ZSTD-compressed: saving a replay is about 7× faster (no more freeze at the end
+  of a battle), files are about 3× smaller. Saves of older versions are converted on the first start
+  (the old file is kept as `spielstand.json.alt`).
+- Saving: *Save* button, autosave every 5 minutes, after every battle and when you quit (no longer after every
+  action); a running battle is saved every minute instead of every 10 seconds.
+- Removed the JSON export/import buttons (left over from the browser version).
+- Long tooltips wrap instead of running off the window (e.g. the admiralty staff help).
+- Texts: "on this computer" instead of "in this browser"; an untranslated error message.
+
 ## 0.2.0 – 2026-12-10
 
 New interface: every page and window fits the screen, also at 130 % size or in small windows.
