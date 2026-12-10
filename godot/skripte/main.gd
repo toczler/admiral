@@ -41,7 +41,8 @@ var _fortschritte := []
 var _gefecht: GefechtAnsicht = null
 var _app: Control
 var _takt := 0.0
-var _datei_dialog: FileDialog
+const AUTOSAVE_S := 300.0   # autosave interval in seconds (only when something changed)
+var _autosave_t := 0.0
 var _flotte_wahl = null
 var _leiste: Control
 var _schmal := false   # narrow window (or large interface size): the rail shows icons only
@@ -223,11 +224,6 @@ func _bauen() -> void:
 	_toasts.position = Vector2(-20, -20)
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toasts)
-	_datei_dialog = FileDialog.new()
-	_datei_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_datei_dialog.use_native_dialog = true
-	_datei_dialog.filters = PackedStringArray(["*.json ; JSON"])
-	add_child(_datei_dialog)
 
 
 func _ist_schmal() -> bool:
@@ -390,6 +386,7 @@ func _leiste_bauen() -> void:
 		groesse.text = "%d %%" % roundi(f * 100))
 	UI.knopf(unten, UI.t("lang.switch"), func():
 		Speicher.einst_setzen("lang", "en" if Sprache.lang == "de" else "de")
+		Speicher.sichern(welt)   # the reload reads the game from disk
 		get_tree().reload_current_scene(), "", UI.t("lang.switch.tip"))
 
 
@@ -432,8 +429,7 @@ func api(path: String, body = {}):
 	if r.has("_fehler"):
 		toast(str(r._fehler), "error")
 		return null
-	if welt.geaendert:
-		Speicher.sichern(welt)
+	# no save after every action any more: autosave every few minutes (see _process), on quit, after battles
 	return r
 
 
@@ -566,6 +562,11 @@ func _process(delta: float) -> void:
 	if _takt > 0 or st.is_empty() or (_gefecht != null and is_instance_valid(_gefecht)):
 		return
 	_takt = 1.0
+	_autosave_t += 1.0
+	if _autosave_t >= AUTOSAVE_S:
+		_autosave_t = 0.0
+		if welt.geaendert:
+			Speicher.sichern(welt)
 	_render_resources()
 	var due := false
 	var now := welt.now()
@@ -921,54 +922,12 @@ func _era(parent: Node) -> void:
 
 
 func _sicherung(parent: Node) -> void:
-	var last = Speicher.einst("lastExport", null)
-	UI.ueberschrift_hilfe(parent, UI.t("hafen.save"), UI.t("hafen.save.godot") + "\n" + "%s %s" % [UI.t("hafen.save.last"), UI.fmt_clock(last) if last else UI.t("hafen.save.never")])
+	UI.ueberschrift_hilfe(parent, UI.t("hafen.save"), UI.t("hafen.save.godot"))
 	var z := UI.fluss(parent)
 	UI.knopf(z, UI.t("hafen.save.now"), func():
 		Speicher.sichern(welt)
 		toast(UI.t("save.saved"), "good"), "primary", UI.t("hafen.save.now.tip"))
-	UI.knopf(z, UI.t("hafen.save.export"), _export)
-	UI.knopf(z, UI.t("hafen.save.import"), _import)
 	UI.knopf(z, UI.t("hafen.newgame"), func(): _neues_spiel(false), "danger")
-
-
-func _export() -> void:
-	_datei_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-	_datei_dialog.current_file = "admiral-spielstand-%s.json" % Time.get_date_string_from_system()
-	_trenne_dialog()
-	_datei_dialog.file_selected.connect(func(pfad):
-		var f := FileAccess.open(pfad, FileAccess.WRITE)
-		if f == null:
-			toast(UI.t("save.write.error", {"path": pfad}), "error")
-			return
-		f.store_string(JSON.stringify(welt.export_save()))
-		f.close()
-		Speicher.einst_setzen("lastExport", welt.now())
-		toast(UI.t("save.exported"), "good")
-		refresh(), CONNECT_ONE_SHOT)
-	_datei_dialog.popup_centered(Vector2i(800, 500))
-
-
-func _import() -> void:
-	_datei_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_trenne_dialog()
-	_datei_dialog.file_selected.connect(func(pfad):
-		frage(UI.t("save.import.confirm"), func():
-			var r := welt.import_save(FileAccess.get_file_as_string(pfad))
-			if r.has("_fehler"):
-				toast(r._fehler, "error")
-				return
-			Speicher.sichern(welt)
-			toast(UI.t("save.imported", {"n": r.ships}), "good")
-			pick_init = false
-			picked.clear()
-			get_tree().reload_current_scene()), CONNECT_ONE_SHOT)
-	_datei_dialog.popup_centered(Vector2i(800, 500))
-
-
-func _trenne_dialog() -> void:
-	for c in _datei_dialog.file_selected.get_connections():
-		_datei_dialog.file_selected.disconnect(c.callable)
 
 
 func _neues_spiel(fresh: bool) -> void:

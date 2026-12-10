@@ -7,7 +7,7 @@ signal beendet(result)
 
 const G = preload("res://skripte/gefecht.gd")
 const SZ = preload("res://skripte/schiffzeichnung.gd")
-const SNAPSHOT_EVERY := 10.0
+const SNAPSHOT_EVERY := 60.0   # running battle: save for resuming (also on quit); was 10 s
 const MINIMAP_W := 220.0
 const REPLAY_SPEEDS := [1, 5, 20, 60]
 const AMMO_NAMES := {"auto": "b.ammo.auto", "ap": "b.ammo.ap", "he": "b.ammo.he"}

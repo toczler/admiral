@@ -53,7 +53,7 @@ const TREATY_T := 35000
 const TREATY_COST := 1.25
 const WAR_INCOME := 1.2
 const REPLAY_KEEP := 10
-const REPLAY_MAX_CHARS := 3000000
+const REPLAY_MAX_BYTES := 8000000   # uncompressed binary size (stored compressed, about a fifth); the browser had 3 M JSON characters
 const TIMED := ["bau", "reparatur", "munition", "umbau", "aktivierung"]
 
 var S = null                  # the whole game state
@@ -1834,12 +1834,13 @@ func store_replay(b: Dictionary, replay) -> void:
 		return
 	if not (replay.get("start") is Dictionary) or not replay.start.get("ships"):
 		return
-	if JSON.stringify(replay).length() > REPLAY_MAX_CHARS:
+	# size check in the binary form: JSON.stringify of a large replay took about 0.2 s
+	if var_to_bytes(replay).size() > REPLAY_MAX_BYTES:
 		# too big: keep the movements, drop the shots and torpedo tracks first
 		replay.erase("shots")
 		for f in replay.frames:
 			f.erase("tp")
-		if JSON.stringify(replay).length() > REPLAY_MAX_CHARS:
+		if var_to_bytes(replay).size() > REPLAY_MAX_BYTES:
 			return
 	b.replay = true
 	_ablegen(replay_key(b.id), replay)

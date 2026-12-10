@@ -52,8 +52,12 @@ The sidebar has the rest: speed, turns, auto-steering, zigzag, formations, ammun
 
 ## Saved game
 
-The game is saved automatically (Windows: `%APPDATA%\Godot\app_userdata\Admiral\`, Linux:
-`~/.local/share/godot/app_userdata/Admiral/`). *Back up game* writes the save into a JSON file you can load on another computer.
+The game is saved with *Save* on the harbour page, automatically every 5 minutes (when something changed), after every
+battle and when you quit (Windows: `%APPDATA%\Godot\app_userdata\Admiral\`, Linux: `~/.local/share/godot/app_userdata/Admiral/`).
+A running battle is saved every minute so it can be resumed. The save game and the
+replays are stored in Godot's binary format, ZSTD-compressed (`spielstand.dat`, `ablage/*.dat`). JSON saves of version 0.2.0
+and older are converted on the first start; the old file is kept as `spielstand.json.alt`. To move a game to another
+computer, copy that folder.
 
 ## Build and run
 
