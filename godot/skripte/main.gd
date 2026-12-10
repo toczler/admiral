@@ -6,7 +6,7 @@ const KlangSkript = preload("res://skripte/klang.gd")
 const SZ = preload("res://skripte/schiffzeichnung.gd")
 const TABS := ["hafen", "anlagen", "admiralstab", "seekarte", "konstruktion", "werft", "flotte", "forschung", "gefecht"]
 ## Pages that fill exactly the window height (their lists scroll inside)
-const VOLLE_HOEHE := ["flotte", "werft", "konstruktion", "gefecht"]
+const VOLLE_HOEHE := ["hafen", "flotte", "werft", "konstruktion", "gefecht"]
 const TIMED := ["bau", "reparatur", "munition", "umbau", "aktivierung"]
 const BELL_EVENTS := ["ev.stufe", "ev.launched", "ev.repaired", "ev.refitted", "ev.reactivated", "ev.research.unlock", "ev.research.done",
 	"ev.upgrade.done", "ev.promoted", "ev.era", "ev.year", "ev.appointed", "ev.healed", "ev.control.won", "ev.control.lost",
@@ -43,6 +43,8 @@ var _app: Control
 var _takt := 0.0
 var _datei_dialog: FileDialog
 var _flotte_wahl = null
+var _leiste: Control
+var _schmal := false   # narrow window (or large interface size): the rail shows icons only
 var _werft_wahl = null
 
 
@@ -155,7 +157,18 @@ func _bauen() -> void:
 	_app.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_app.add_theme_constant_override("separation", 0)
 	add_child(_app)
+	_schmal = _ist_schmal()
 	_leiste_bauen()
+	get_viewport().size_changed.connect(func():
+		if _ist_schmal() != _schmal:
+			_schmal = _ist_schmal()
+			_leiste.queue_free()
+			_res.clear()
+			_tab_knoepfe.clear()
+			_leiste_bauen()
+			_app.move_child(_leiste, 0)
+			switch_tab(tab)
+			_render_resources())
 	var rechts := VBoxContainer.new()
 	rechts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rechts.add_theme_constant_override("separation", 0)
@@ -165,7 +178,7 @@ func _bauen() -> void:
 	# wide tables scroll sideways instead of making the whole window wider
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	rechts.add_child(_scroll)
-	_scroll.resized.connect(func(): if tab in VOLLE_HOEHE or tab == "forschung": _render_tab.call_deferred())
+	_scroll.resized.connect(func(): if tab in VOLLE_HOEHE or tab in ["forschung", "anlagen", "admiralstab"]: _render_tab.call_deferred())
 	var rand := MarginContainer.new()
 	rand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for s in ["left", "right", "top", "bottom"]:
@@ -198,6 +211,10 @@ func _bauen() -> void:
 	add_child(_datei_dialog)
 
 
+func _ist_schmal() -> bool:
+	return get_viewport().get_visible_rect().size.x < 1150
+
+
 ## Command rail on the left: name, resources, pages and settings (leaves the full height for the pages)
 func _leiste_bauen() -> void:
 	var leiste := PanelContainer.new()
@@ -210,7 +227,11 @@ func _leiste_bauen() -> void:
 	ls.content_margin_top = 10
 	ls.content_margin_bottom = 10
 	leiste.add_theme_stylebox_override("panel", ls)
-	leiste.custom_minimum_size.x = 206
+	leiste.custom_minimum_size.x = 74 if _schmal else 206
+	if _schmal:
+		ls.content_margin_left = 6
+		ls.content_margin_right = 6
+	_leiste = leiste
 	_app.add_child(leiste)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -225,7 +246,12 @@ func _leiste_bauen() -> void:
 	kopf.add_theme_constant_override("separation", 7)
 	v.add_child(kopf)
 	kopf.add_child(Symbol.neu("hafen", 24, UI.BRASS))
+	if _schmal:
+		kopf.alignment = BoxContainer.ALIGNMENT_CENTER
+		kopf.tooltip_text = "%s · %s" % [UI.t("app.title"), cfg.nation.navy]
+		kopf.mouse_filter = Control.MOUSE_FILTER_PASS
 	var brand := UI.label(kopf, UI.t("app.title"), UI.BRASS, 22)
+	brand.visible = not _schmal
 	brand.add_theme_font_override("font", UI.serif)
 	brand.add_theme_color_override("font_outline_color", UI.OUTLINE)
 	brand.add_theme_constant_override("outline_size", 4)
@@ -235,7 +261,9 @@ func _leiste_bauen() -> void:
 	fl.mouse_filter = Control.MOUSE_FILTER_PASS
 	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	kopf.add_child(fl)
+	fl.visible = not _schmal
 	var marine := UI.label(v, cfg.nation.navy, UI.MUTED, 12)
+	marine.visible = not _schmal
 	marine.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	marine.clip_text = true
 	# resources: one tile per value, the rate below in small print
@@ -245,7 +273,7 @@ func _leiste_bauen() -> void:
 	rs.border_color = UI.OUTLINE
 	rs.set_border_width_all(2)
 	rs.set_corner_radius_all(3)
-	rs.set_content_margin_all(8)
+	rs.set_content_margin_all(4 if _schmal else 8)
 	res.add_theme_stylebox_override("panel", rs)
 	v.add_child(res)
 	var rv := VBoxContainer.new()
@@ -253,23 +281,27 @@ func _leiste_bauen() -> void:
 	res.add_child(rv)
 	for r in [["year", "res.year", ""], ["money", "res.money", UI.waehrung], ["steel", "res.steel", "t"], ["sailors", "res.sailors", ""], ["prestige", "res.prestige", ""]]:
 		var zeile := HBoxContainer.new()
-		zeile.add_theme_constant_override("separation", 6)
+		zeile.add_theme_constant_override("separation", 3 if _schmal else 6)
 		zeile.tooltip_text = UI.t(r[1] + ".tip")
 		zeile.mouse_filter = Control.MOUSE_FILTER_PASS
 		rv.add_child(zeile)
-		zeile.add_child(Symbol.neu(r[0], 15, {"money": UI.BRASS, "steel": Color("9fb4c8"), "sailors": UI.ACCENT, "prestige": UI.BRASS, "year": Color("c9d4de")}[r[0]]))
+		var rsym := Symbol.neu(r[0], 12 if _schmal else 15, {"money": UI.BRASS, "steel": Color("9fb4c8"), "sailors": UI.ACCENT, "prestige": UI.BRASS, "year": Color("c9d4de")}[r[0]])
+		rsym.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		zeile.add_child(rsym)
 		var name_ := UI.label(zeile, UI.t(r[1]), UI.MUTED, 12)
+		name_.visible = not _schmal
 		name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_.mouse_filter = Control.MOUSE_FILTER_PASS
-		var wert := UI.label(zeile, "–", UI.TEXT, 15)
+		var wert := UI.label(zeile, "–", UI.TEXT, 11 if _schmal else 15)
 		wert.mouse_filter = Control.MOUSE_FILTER_PASS
+		wert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _schmal else HORIZONTAL_ALIGNMENT_RIGHT
 		var einheit := UI.label(zeile, r[2], UI.MUTED, 12)
-		einheit.visible = r[2] != ""
+		einheit.visible = r[2] != "" and not _schmal
 		var rate := UI.label(rv, "", UI.GOOD, 11)
 		rate.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		rate.visible = r[0] in ["money", "steel", "sailors"]
+		rate.visible = r[0] in ["money", "steel", "sailors"] and not _schmal
 		rate.add_theme_constant_override("line_spacing", 0)
-		_res[r[0]] = {"v": wert, "rate": rate, "einheit": einheit}
+		_res[r[0]] = {"v": wert, "rate": rate, "einheit": einheit, "zeile": zeile, "tip": UI.t(r[1] + ".tip")}
 	var abstand := Control.new()
 	abstand.custom_minimum_size.y = 6
 	v.add_child(abstand)
@@ -278,19 +310,23 @@ func _leiste_bauen() -> void:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size.y = 34
+		b.custom_minimum_size.y = 28 if _schmal else 34
 		for z in ["normal", "hover", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(z, _nav_box(z))
 		b.pressed.connect(func(): switch_tab(k))
 		var h := HBoxContainer.new()
 		h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		h.offset_left = 12
+		h.offset_left = 0 if _schmal else 12
 		h.add_theme_constant_override("separation", 10)
+		if _schmal:
+			h.alignment = BoxContainer.ALIGNMENT_CENTER
+			b.tooltip_text = UI.t("tab." + k)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(h)
 		var sym := Symbol.neu(k, 18, Color("b4c4d4"))
 		h.add_child(sym)
 		var l := UI.label(h, UI.t("tab." + k), UI.TEXT, 15)
+		l.visible = not _schmal
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.set_meta("symbol", sym)
@@ -302,14 +338,17 @@ func _leiste_bauen() -> void:
 	rest.custom_minimum_size.y = 8
 	v.add_child(rest)
 	# settings
-	var unten := HBoxContainer.new()
+	var unten: BoxContainer = VBoxContainer.new() if _schmal else HBoxContainer.new()
 	unten.add_theme_constant_override("separation", 6)
 	v.add_child(unten)
 	var mute := UI.knopf(unten, "", Callable(), "", UI.t("btn.mute.tip"))
 	mute.custom_minimum_size = Vector2(42, 32)
 	var ms := Symbol.neu("mute" if klang.muted else "sound", 18, Color("c9d4de"))
-	ms.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	ms.position -= Vector2(9, 9)
+	ms.set_anchors_preset(Control.PRESET_CENTER)
+	ms.offset_left = -9
+	ms.offset_top = -9
+	ms.offset_right = 9
+	ms.offset_bottom = 9
 	mute.add_child(ms)
 	mute.pressed.connect(func():
 		klang.toggle_mute()
@@ -537,6 +576,22 @@ func _render_resources() -> void:
 	_res.sailors.v.text = UI.fmt(floor(r.sailors))
 	_res.sailors.rate.text = "+%s/min" % UI.fmt(p.sailor_rate)
 	_res.prestige.v.text = UI.fmt(p.prestige)
+	var zahl := {"money": r.money, "steel": r.steel, "sailors": floor(r.sailors), "prestige": p.prestige}
+	for k in _res:
+		var e: Dictionary = _res[k]
+		var voll := "%s %s %s" % [e.v.text, e.einheit.text, e.rate.text if e.rate.visible or _schmal else ""]
+		e.zeile.tooltip_text = "%s\n%s" % [voll.strip_edges(), e.tip]
+		if _schmal and k != "year":
+			e.v.text = _kurz(zahl[k])
+
+
+## 560037 → 560 k, 1234567 → 1,2 M (narrow rail)
+func _kurz(x: float) -> String:
+	if absf(x) >= 1e6:
+		return UI.fmt(x / 1e6, 1) + " M"
+	if absf(x) >= 1e4:
+		return UI.fmt(x / 1e3) + " k"
+	return UI.fmt(x)
 
 
 ## Sentence with a countdown in place of {time}
@@ -652,12 +707,35 @@ func _offensive():
 
 func _render_hafen() -> void:
 	var s := _leeren("hafen")
+	s.custom_minimum_size.y = _seitenhoehe()
 	var p: Dictionary = st.player
 	var fleet: Array = st.ships.filter(func(x): return x.status != "bau")
 	var tonnage := 0.0
 	for x in fleet:
 		tonnage += x.stats.displacement
-	UI.bild(s, "res://bilder/hafen.jpg", 190)
+	# banner with the key figures on it
+	var banner := UI.bild(s, "res://bilder/hafen.jpg", 132)
+	banner.clip_contents = true
+	var leiste := PanelContainer.new()
+	var ls := StyleBoxFlat.new()
+	ls.bg_color = Color(0.03, 0.06, 0.09, 0.78)
+	ls.content_margin_left = 14
+	ls.content_margin_right = 14
+	ls.content_margin_top = 6
+	ls.content_margin_bottom = 6
+	leiste.add_theme_stylebox_override("panel", ls)
+	leiste.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	leiste.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	banner.add_child(leiste)
+	var zahlen := HBoxContainer.new()
+	zahlen.add_theme_constant_override("separation", 28)
+	leiste.add_child(zahlen)
+	for e in [["flotte", str(fleet.size()), "hafen.ships"], ["disp", "%s t" % UI.fmt(tonnage), "hafen.tonnage"],
+			["kampf", "%d / %d" % [int(p.wins), int(p.losses)], "hafen.winslosses"],
+			["target", "%s / %s t" % [UI.fmt(p.sunk_t), UI.fmt(p.lost_t)], "hafen.tonnage.bal"], ["prestige", UI.fmt(p.prestige), "res.prestige"]]:
+		var w := UI.wert(zahlen, e[0], e[1], UI.t(e[2]), UI.BRASS, Color("c9d4de") if e[0] != "prestige" else UI.BRASS)
+		w.get_child(0).custom_minimum_size = Vector2(22, 22)
+		w.get_child(1).add_theme_font_size_override("font_size", 18)
 	var off = _offensive()
 	if off != null:
 		var h := _hinweis(s, "⚠ [b]%s[/b]" % UI.t("hafen.offensive", {"region": UI.esc(off.region_name)}), UI.BAD)
@@ -673,60 +751,95 @@ func _render_hafen() -> void:
 		h.add_child(fl)
 		h.move_child(fl, 0)
 		UI.knopf(h, UI.t("nation.switch"), func(): _neues_spiel(true), "small")
-	var sp := _spalten(s, 3)
-	var k := UI.karte(sp[0], UI.t("hafen.status"))
-	var stat := UI.fluss(k)
-	for e in [[str(fleet.size()), UI.t("hafen.ships")], ["%s t" % UI.fmt(tonnage), UI.t("hafen.tonnage")], ["%d / %d" % [int(p.wins), int(p.losses)], UI.t("hafen.winslosses")],
-			["%s / %s t" % [UI.fmt(p.sunk_t), UI.fmt(p.lost_t)], UI.t("hafen.tonnage.bal")], [UI.fmt(p.prestige), UI.t("res.prestige")]]:
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		UI.label(v, e[0], UI.BRASS, 18)
-		UI.label(v, e[1], UI.MUTED, 11)
-		stat.add_child(v)
+	# three columns that fill the rest of the window; each scrolls on its own
+	var sp := HBoxContainer.new()
+	sp.add_theme_constant_override("separation", 12)
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sp.custom_minimum_size.y = 260
+	s.add_child(sp)
+	var spalte := func() -> VBoxContainer:
+		var kk := UI.karte(sp)
+		kk.get_parent().size_flags_vertical = Control.SIZE_FILL
+		return _rollbereich(kk)
+	# 1: budget, nation, orders, era
+	var k: VBoxContainer = spalte.call()
+	k.add_theme_constant_override("separation", 6)
+	UI.ueberschrift_hilfe(k, UI.t("hafen.status"), UI.t("hafen.offline"))
+	var cur := UI.waehrung
+	var budget := GridContainer.new()
+	budget.columns = 2
+	k.add_child(budget)
+	for e in [["hafen", UI.t("hafen.budget.base"), UI.t("hafen.budget.base.note"), "+%s" % UI.fmt(p.base_income), UI.TEXT],
+			["seekarte", UI.t("hafen.budget.regions"), "", "+%s" % UI.fmt(p.region_income), UI.TEXT],
+			["flotte", UI.t("hafen.budget.upkeep"), UI.t("hafen.budget.upkeep.note"), "−%s" % UI.fmt(p.upkeep), UI.TEXT],
+			["money", UI.t("hafen.budget.net"), UI.t("hafen.budget.negative") if p.income < 0 else "", "%s%s" % ["+" if p.income >= 0 else "", UI.fmt(p.income)], UI.GOOD if p.income >= 0 else UI.BAD]]:
+		var w := UI.wert(budget, e[0], e[1], e[2])
+		w.get_child(1).add_theme_color_override("font_color", UI.MUTED if e[0] != "money" else UI.TEXT)
+		w.get_child(1).add_theme_font_size_override("font_size", 13)
+		w.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var v := UI.label(budget, "%s %s/min" % [e[3], cur], e[4], 15)
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if p.income < 0:
+		UI.text(k, UI.t("hafen.budget.negative"), true, UI.BAD)
+	var nz := UI.fluss(k)
+	var fl2 := Flagge.neu(cfg.nation.id, 12)
+	fl2.tooltip_text = cfg.nation.navy
+	nz.add_child(fl2)
+	UI.wert(nz, "ok", cfg.nation.bonus.split(":")[0], cfg.nation.bonus, UI.GOOD, UI.GOOD)
+	UI.wert(nz, "fire", cfg.nation.weakness.split(":")[0], cfg.nation.weakness, UI.BAD, UI.BAD)
 	_orden(k, p)
 	_next_unlocks(k)
-	var nz := UI.zeile(k)
-	nz.add_child(Flagge.neu(cfg.nation.id, 12))
-	UI.text(nz, "%s · %s · %s" % [UI.esc(cfg.nation.navy), UI.farbe("＋ " + UI.esc(cfg.nation.bonus), UI.GOOD), UI.farbe("− " + UI.esc(cfg.nation.weakness), UI.BAD)], true)
-	var cur := UI.waehrung
-	UI.tabelle(k, ["", ""], [
-		["%s [color=#8ea0b3]%s[/color]" % [UI.t("hafen.budget.base"), UI.t("hafen.budget.base.note")], "+%s %s/min" % [UI.fmt(p.base_income), cur]],
-		[UI.t("hafen.budget.regions"), "+%s %s/min" % [UI.fmt(p.region_income), cur]],
-		["%s [color=#8ea0b3]%s[/color]" % [UI.t("hafen.budget.upkeep"), UI.t("hafen.budget.upkeep.note")], "−%s %s/min" % [UI.fmt(p.upkeep), cur]],
-		["[b]%s[/b]" % UI.t("hafen.budget.net"), UI.farbe("[b]%s%s %s/min[/b]" % ["+" if p.income >= 0 else "", UI.fmt(p.income), cur], UI.GOOD if p.income >= 0 else UI.BAD)]])
-	if p.income < 0:
-		UI.text(k, UI.t("hafen.budget.negative"), false, UI.BAD)
-	UI.text(k, UI.t("hafen.offline"), true)
-	_era(sp[0])
-	var ev := UI.karte(sp[1], UI.t("hafen.events"))
-	var zeilen := []
+	_era(k)
+	# 2: messages
+	var ev: VBoxContainer = spalte.call()
+	ev.add_theme_constant_override("separation", 3)
+	UI.ueberschrift(ev, UI.t("hafen.events"))
 	for e in st.events:
-		zeilen.append("%s  %s" % [UI.farbe(UI.fmt_clock(e.t), UI.MUTED), UI.esc(e.text)])
-	UI.text(ev, "\n".join(zeilen))
-	UI.knopf(ev, UI.t("hafen.newgame"), func(): _neues_spiel(false), "danger")
-	_sicherung(sp[2])
-	var bk := UI.karte(sp[2], UI.t("hafen.buildings"))
-	var parts := []
+		var z := HBoxContainer.new()
+		z.add_theme_constant_override("separation", 8)
+		ev.add_child(z)
+		var zeit := UI.label(z, UI.fmt_clock(e.t).split(" ")[-1], UI.MUTED, 12)
+		zeit.tooltip_text = UI.fmt_clock(e.t)
+		zeit.mouse_filter = Control.MOUSE_FILTER_PASS
+		zeit.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		var r := UI.text(z, UI.esc(e.text))
+		r.add_theme_font_size_override("normal_font_size", 13)
+		r.add_theme_font_size_override("bold_font_size", 13)
+	# 3: save game, facilities, staff, test helpers
+	var r3: VBoxContainer = spalte.call()
+	r3.add_theme_constant_override("separation", 8)
+	_sicherung(r3)
+	r3.add_child(HSeparator.new())
+	var bz := UI.zeile(r3)
+	var bu := UI.ueberschrift(bz, UI.t("hafen.buildings"), false)
+	bu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.knopf(bz, "→", func(): switch_tab("anlagen"), "small", UI.t("hafen.b.goto"))
 	for b in BUILDINGS:
-		parts.append("[b]%s[/b] %d / %d" % [UI.t("bld." + b), int(st.buildings[b].level), int(st.buildings[b].max)])
-	UI.text(bk, "   ".join(parts))
+		var z := HBoxContainer.new()
+		r3.add_child(z)
+		var nl := UI.label(z, UI.t("bld." + b), UI.TEXT, 13)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var lv := int(st.buildings[b].level)
+		var mx := int(st.buildings[b].max)
+		UI.label(z, "●".repeat(lv) + "○".repeat(maxi(0, mx - lv)), UI.BRASS, 11).tooltip_text = "%d / %d" % [lv, mx]
 	if st.construction:
-		var z := UI.zeile(bk)
-		UI.text(z, "%s: [b]%s[/b]" % [UI.t("hafen.b.upgrading", {"level": st.construction.level}), UI.t("bld." + st.construction.kind)], true)
+		var z := UI.zeile(r3)
+		z.add_child(Symbol.neu("werft", 16, UI.ACCENT))
+		UI.label(z, UI.t("bld." + st.construction.kind), UI.ACCENT, 13)
 		_countdown(z, st.construction.until)
-	UI.knopf(bk, UI.t("hafen.b.goto"), func(): switch_tab("anlagen"), "small")
-	var ak := UI.karte(sp[2], UI.t("adm.staff"))
-	var ready := 0
+	r3.add_child(HSeparator.new())
+	var az := UI.zeile(r3)
+	var au := UI.ueberschrift(az, UI.t("adm.staff"), false)
+	au.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.knopf(az, "→", func(): switch_tab("admiralstab"), "small", UI.t("adm.goto"))
 	for a in st.admirals:
-		if not a.wounded_until and not a.busy:
-			ready += 1
-	UI.text(ak, UI.t("adm.summary", {"n": st.admirals.size(), "ready": ready}))
-	UI.text(ak, "   ".join(st.admirals.map(func(a): return "⚑ [b]%s[/b] [color=#8ea0b3]%s[/color]" % [UI.esc(a.name), a.rank])))
-	UI.knopf(ak, UI.t("adm.goto"), func(): switch_tab("admiralstab"), "small")
+		var bereit: bool = not a.wounded_until and not a.busy
+		var w := UI.wert(r3, "admiralstab", a.name, a.rank, UI.TEXT, UI.GOOD if bereit else UI.BAD)
+		UI.label(w, a.rank, UI.MUTED, 12)
 	if cfg.test:
-		var dk := UI.karte(sp[2], UI.t("dev.title"))
-		UI.text(dk, UI.t("dev.text"), true)
-		var f := UI.fluss(dk)
+		r3.add_child(HSeparator.new())
+		UI.ueberschrift_hilfe(r3, UI.t("dev.title"), UI.t("dev.text"))
+		var f := UI.fluss(r3)
 		for a in ["resources", "finish", "unlock", "stufen", "fleet", "offensive", "convoy", "landing", "coast", "night", "admiral", "year", "year10"]:
 			var aa = a
 			UI.knopf(f, UI.t("dev." + a, {"cur": UI.waehrung}), func():
@@ -763,7 +876,9 @@ func _next_unlocks(parent: Node) -> void:
 
 func _era(parent: Node) -> void:
 	var e: Dictionary = st.era
-	var k := UI.karte(parent, UI.t("era.title", {"year": e.year}))
+	parent.add_child(HSeparator.new())
+	UI.ueberschrift(parent, UI.t("era.title", {"year": e.year}), false)
+	var k: Node = parent
 	_zeit_satz(k, "era.length", {"days": UI.fmt(e.days_per_year, 1), "year": e.year + 1}, e.next_year_at, true)
 	var status := []
 	if e.war:
@@ -779,15 +894,15 @@ func _era(parent: Node) -> void:
 
 
 func _sicherung(parent: Node) -> void:
-	var k := UI.karte(parent, UI.t("hafen.save"))
-	UI.text(k, UI.t("hafen.save.godot") if UI.t("hafen.save.godot") != "hafen.save.godot" else
-		("Der Spielstand wird automatisch auf diesem Rechner gespeichert. Als Datei sichern, um ihn auf ein anderes Gerät mitzunehmen (auch aus dem Browserspiel)." if Sprache.lang == "de"
-		else "The game is saved automatically on this computer. Export a file to move it to another device (also works with the browser version)."), true)
+	var erkl: String = UI.t("hafen.save.godot") if UI.t("hafen.save.godot") != "hafen.save.godot" else \
+		("Der Spielstand wird automatisch auf diesem Rechner gespeichert. Als Datei sichern, um ihn auf ein anderes Gerät mitzunehmen." if Sprache.lang == "de"
+		else "The game is saved automatically on this computer. Export a file to move it to another device.")
 	var last = Speicher.einst("lastExport", null)
-	UI.text(k, "%s [b]%s[/b]" % [UI.t("hafen.save.last"), UI.fmt_clock(last) if last else UI.t("hafen.save.never")], true)
-	var z := UI.zeile(k)
+	UI.ueberschrift_hilfe(parent, UI.t("hafen.save"), erkl + "\n" + "%s %s" % [UI.t("hafen.save.last"), UI.fmt_clock(last) if last else UI.t("hafen.save.never")])
+	var z := UI.fluss(parent)
 	UI.knopf(z, UI.t("hafen.save.export"), _export, "primary")
 	UI.knopf(z, UI.t("hafen.save.import"), _import)
+	UI.knopf(z, UI.t("hafen.newgame"), func(): _neues_spiel(false), "danger")
 
 
 func _export() -> void:
@@ -885,15 +1000,15 @@ func _render_anlagen() -> void:
 	var s := _leeren("anlagen")
 	var res := _live()
 	var con = st.construction
-	var k := UI.karte(s, UI.t("hafen.buildings"))
+	var k := UI.karte(s)
+	UI.ueberschrift_hilfe(k, UI.t("hafen.buildings"), UI.t("hafen.b.one"))
 	if con:
 		_zeit_satz(k, "an.running", {"what": "[b]%s[/b]" % UI.t("bld." + con.kind), "level": con.level}, con.until)
 		_fortschritt(k, con.until, con.total, 400)
 	else:
 		UI.text(k, UI.t("an.idle"), true)
-	UI.text(k, UI.t("hafen.b.one"), true)
 	var g := GridContainer.new()
-	g.columns = 3 if size.x > 1200 else 2
+	g.columns = clampi(int((_scroll.size.x - 32) / 320), 1, 5)
 	g.add_theme_constant_override("h_separation", 12)
 	g.add_theme_constant_override("v_separation", 12)
 	s.add_child(g)
@@ -908,20 +1023,24 @@ func _render_anlagen() -> void:
 		elif c and res.steel < c.steel:
 			reason = UI.t("reason.steel")
 		var kk := UI.karte(g)
-		kk.get_parent().custom_minimum_size.x = 360
-		UI.bild(kk, "res://bilder/anlagen/%s.jpg" % ANLAGE_DATEI[key], 150)
-		var pips := ""
-		for i in int(lvl.max):
-			pips += UI.farbe("●", UI.BRASS) if i < lvl.level else UI.farbe("○", UI.MUTED)
-		UI.text(kk, "[font_size=17][color=#d0ab5c]%s[/color][/font_size]  %s" % [UI.t("bld." + key), pips])
-		UI.text(kk, UI.t("an.%s.text" % key), true)
+		UI.bild(kk, "res://bilder/anlagen/%s.jpg" % ANLAGE_DATEI[key], 110)
+		var kz := HBoxContainer.new()
+		kk.add_child(kz)
+		var nl := UI.label(kz, UI.t("bld." + key), UI.BRASS, 17)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UI.label(kz, "●".repeat(int(lvl.level)) + "○".repeat(maxi(0, int(lvl.max) - int(lvl.level))), UI.BRASS, 11)
+		UI.hilfe(kz, UI.t("an.%s.text" % key)).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		UI.text(kk, _bld_desc(key, lvl))
 		if con and con.kind == key:
 			UI.text(kk, UI.t("hafen.b.upgrading", {"level": con.level}), true)
 			_fortschritt(kk, con.until, con.total)
 			_countdown(kk, con.until)
 		elif c:
-			UI.text(kk, "%s: %s %s · %s · %s" % [UI.t("an.next", {"level": lvl.level + 1}), UI.fmt(c.money), UI.waehrung, UI.t("unit.steel", {"n": UI.fmt(c.steel)}), UI.fmt_span(c.minutes)], true)
+			var kf := UI.fluss(kk)
+			UI.label(kf, "→ %d" % (int(lvl.level) + 1), UI.BRASS_DIM, 13).tooltip_text = UI.t("an.next", {"level": lvl.level + 1})
+			UI.wert(kf, "money", UI.fmt(c.money), UI.t("col.cost"), UI.TEXT if res.money >= c.money else UI.BAD)
+			UI.wert(kf, "steel", "%s t" % UI.fmt(c.steel), UI.t("res.steel"), UI.TEXT if res.steel >= c.steel else UI.BAD)
+			UI.wert(kf, "time", UI.fmt_span(c.minutes), UI.t("col.buildtime"))
 			var z := UI.zeile(kk)
 			var b := UI.knopf(z, UI.t("hafen.b.do"), func():
 				if api("upgrade", {"building": key}) != null:
@@ -935,7 +1054,7 @@ func _render_anlagen() -> void:
 				grund.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				grund.custom_minimum_size.x = 170
 		else:
-			UI.text(kk, UI.t("common.max"), true)
+			UI.wert(kk, "ok", UI.t("common.max"), "", UI.MUTED, UI.GOOD)
 
 
 # ---------------------------------------------------------------------------
@@ -950,16 +1069,15 @@ func _admiral_bild(parent: Node, a: Dictionary, hoehe: float = 150) -> void:
 
 func _render_admiralstab() -> void:
 	var s := _leeren("admiralstab")
-	var k := UI.karte(s, UI.t("adm.staff"))
-	UI.text(k, UI.t("adm.help"), true)
+	var k := UI.karte(s)
+	UI.ueberschrift_hilfe(k, UI.t("adm.staff"), UI.t("adm.help"))
 	var g := GridContainer.new()
-	g.columns = 2 if size.x > 1100 else 1
+	g.columns = clampi(int((_scroll.size.x - 32) / 470), 1, 3)
 	g.add_theme_constant_override("h_separation", 12)
 	g.add_theme_constant_override("v_separation", 12)
 	s.add_child(g)
 	for a in st.admirals:
 		var kk := UI.karte(g)
-		kk.get_parent().custom_minimum_size.x = 480
 		var h := UI.zeile(kk)
 		_admiral_bild(h, a)
 		var v := VBoxContainer.new()
@@ -980,8 +1098,10 @@ func _render_admiralstab() -> void:
 		UI.balken(v, f, 260, UI.BRASS).tooltip_text = UI.t("adm.xp", {"xp": UI.fmt(a.xp)}) + ((" / " + UI.fmt(a.next_xp)) if a.next_xp else "")
 		if a.age:
 			UI.text(v, UI.t("adm.agefrom", {"age": a.age, "place": a.birthplace}), true)
-		UI.text(v, "%s: [b]%d / %d[/b] · %s" % [UI.t("adm.col.battles"), int(a.battles), int(a.wins), UI.t("adm.sunk", {"t": "[b]%s t[/b]" % UI.fmt(a.sunk_t)})], true)
-		UI.text(v, "%s: %s" % [UI.t("adm.col.skills"), " · ".join(a.skills) if a.skills.size() else "–"], true)
+		var wz := UI.fluss(v)
+		UI.wert(wz, "kampf", "%d / %d" % [int(a.battles), int(a.wins)], UI.t("adm.col.battles"))
+		UI.wert(wz, "target", "%s t" % UI.fmt(a.sunk_t), UI.t("adm.sunk", {"t": ""}).strip_edges())
+		UI.wert(v, "prestige", " · ".join(a.skills) if a.skills.size() else "–", UI.t("adm.col.skills"), UI.TEXT if a.skills.size() else UI.MUTED)
 		UI.knopf(v, UI.t("adm.file"), func(): _show_admiral(aid), "small")
 
 
@@ -1086,7 +1206,7 @@ func _render_werft() -> void:
 	lk.get_parent().size_flags_stretch_ratio = 1.4
 	var rechts := VBoxContainer.new()
 	rechts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rechts.custom_minimum_size.x = 340
+	rechts.custom_minimum_size.x = 300
 	rechts.add_theme_constant_override("separation", 12)
 	h.add_child(rechts)
 	var wahl = null
@@ -1125,7 +1245,7 @@ func _render_werft() -> void:
 				_render_werft(), str(d.id) == str(wahl.id))
 			var name_ := VBoxContainer.new()
 			name_.add_theme_constant_override("separation", -2)
-			UI.label(name_, d.name, UI.TEXT, 15)
+			UI.label(name_, d.name, UI.TEXT, 15).clip_text = true
 			var unter := UI.label(name_, "%s · %s" % [UI.hull_name(ds), UI.armament(ds)], UI.MUTED, 12)
 			unter.clip_text = true
 			unter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1264,7 +1384,7 @@ func _render_flotte() -> void:
 			_render_flotte(), int(x.id) == int(wahl.id))
 		var name_ := VBoxContainer.new()
 		name_.add_theme_constant_override("separation", -2)
-		UI.label(name_, x.name, UI.TEXT, 15)
+		UI.label(name_, x.name, UI.TEXT, 15).clip_text = true
 		var unter := UI.label(name_, "%s · %s" % [UI.hull_name(x.stats), x.design_name], UI.MUTED, 12)
 		unter.clip_text = true
 		unter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1272,7 +1392,7 @@ func _render_flotte() -> void:
 		zustand.custom_minimum_size.x = 70
 		_liste_spalten(b.get_meta("h"), [name_, "%s t" % UI.fmt(x.stats.displacement), "%d kn" % int(x.stats.speed), zustand, _status_zelle(x)])
 	var d := _rollbereich(UI.karte(h))
-	d.get_parent().get_parent().get_parent().custom_minimum_size.x = 340
+	d.get_parent().get_parent().get_parent().custom_minimum_size.x = 300
 	_flotte_detail(d, wahl)
 
 
@@ -1322,7 +1442,7 @@ func _liste_spalten(h, zellen: Array, breiten: Array = [0, 78, 52, 78, 104]) -> 
 		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		if i == 0:
 			c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			c.custom_minimum_size.x = 150
+			c.custom_minimum_size.x = 120
 		else:
 			c.custom_minimum_size.x = breiten[i]
 		c.mouse_filter = Control.MOUSE_FILTER_PASS if kopfzeile else Control.MOUSE_FILTER_IGNORE
@@ -1839,7 +1959,7 @@ func _stufen(parent: Node, p: Dictionary) -> void:
 	var sf: Dictionary = p.stufen[cur - 1]
 	var k := UI.karte(parent)
 	var z := UI.zeile(k)
-	UI.text(z, "[b]%s[/b]" % UI.t("stf.title"))
+	UI.label(z, UI.t("stf.title"), UI.TEXT, 15).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for i in range(1, 6):
 		var b := UI.knopf(z, ("🔒 " if i > mx else "") + UI.roemisch(i), func(): if api("missions/stufe", {"stufe": i}) != null: refresh(), "small")
 		b.disabled = i > mx

@@ -167,8 +167,13 @@ func _bauen() -> void:
 
 
 func _baue_kopf() -> void:
+	var schmal := get_viewport().get_visible_rect().size.x < 1150
 	var titel := UI.label(oben, g.mission.get("title", ""), UI.BRASS, 16)
 	titel.mouse_filter = Control.MOUSE_FILTER_PASS
+	if schmal:
+		titel.clip_text = true
+		titel.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		titel.custom_minimum_size.x = 150
 	if g.admiral is Dictionary:
 		var nm: String = g.admiral.name
 		titel.tooltip_text = "⚑ %s %s: %s" % [g.admiral.rank, nm, ", ".join(g.admiral.get("skills", [])) if g.admiral.get("skills") else UI.t("b.adm.noskills")]
@@ -211,6 +216,7 @@ func _baue_kopf() -> void:
 	vol.step = 0.05
 	vol.value = klang.volume if klang else 0.6
 	vol.custom_minimum_size.x = 64
+	vol.visible = not schmal
 	vol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	vol.tooltip_text = UI.t("b.volume")
 	vol.value_changed.connect(func(v): if klang: klang.set_volume(v))
