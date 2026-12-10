@@ -25,6 +25,8 @@ var box = null
 var mini_drag := false
 var snap_t := 3.0
 var panel_t := 0.0
+var _flotte_sig := ""
+var _flotte_balken := {}   # uid -> health bar in the fleet list
 var last_group := {"n": -1, "t": 0}
 var _panel_sig := ""
 var _kamera_gesetzt := false
@@ -685,6 +687,70 @@ func _schliessen(result) -> void:
 # Replay
 # ---------------------------------------------------------------------------
 
+## Shells in flight at time t, rebuilt from the recorded salvos.
+## Moving forward from prev also adds muzzle flashes, hits and splashes.
+func _replay_schuesse(t: float, prev: float) -> void:
+	var shots: Array = replay.get("shots", [])
+	if shots.is_empty():
+		return
+	var vorwaerts := t >= prev and t - prev < 3.0
+	# first salvo that may still be in the air (flight times stay well below 120 s)
+	var lo := 0
+	var hi := shots.size()
+	var von := t - 120.0
+	while lo < hi:
+		var mid := (lo + hi) >> 1
+		if float(shots[mid][0]) < von:
+			lo = mid + 1
+		else:
+			hi = mid
+	var neu := []
+	for j in range(lo, shots.size()):
+		var z: Array = shots[j]
+		var t0: float = z[0]
+		if t0 > t:
+			break
+		var fl := int(z[4])
+		var seite := "player" if fl & 4 else "enemy"
+		var cal: float = z[5]
+		if vorwaerts and t0 > prev:
+			g._fx({"type": "flash", "x": z[1], "y": z[2], "t": 0, "life": 0.6, "size": cal})
+		var i := 0
+		var k := 6
+		while k + 1 < z.size():
+			var x1: float = z[k]
+			var y1: float = z[k + 1]
+			var rng := G.hypot(x1 - z[1], y1 - z[2])
+			var dauer := rng / maxf(1.0, z[3])
+			var flug := t - t0 - i * 0.15
+			if flug < dauer:
+				if flug >= 0:
+					neu.append({"x0": z[1], "y0": z[2], "x1": x1, "y1": y1, "t": flug, "T": dauer, "range": rng,
+						"big": (fl & 1) != 0, "ammo": "he" if fl & 2 else "ap", "side": seite})
+			elif vorwaerts and t0 + i * 0.15 + dauer > prev:
+				# landed during this step: hit if a hull is there, otherwise a splash
+				var treffer := false
+				for v in g.ships:
+					if not v.sunk and not v.get("escaped") and v.side != seite and G.in_hull(v, x1, y1, 1):
+						treffer = true
+						break
+				if treffer:
+					g._fx({"type": "hit", "x": x1, "y": y1, "t": 0, "life": 1.4, "size": cal, "pen": false})
+				else:
+					g._fx({"type": "splash", "x": x1, "y": y1, "t": 0, "life": 2.5, "size": cal})
+			i += 1
+			k += 2
+	g.shells = neu
+
+
+## Torpedoes from the last recorded frame, moved on to time t.
+func _replay_torpedos(a: Dictionary, t: float) -> void:
+	var dt := t - float(a.t)
+	g.torps = (a.get("tp", []) as Array).map(func(c):
+		var h: float = c[2] / 100.0
+		return {"x": c[0] + cos(h) * G.TORP_SPEED * dt, "y": c[1] + sin(h) * G.TORP_SPEED * dt, "h": h,
+			"side": "player" if c[3] else "enemy", "left": c[4]})
+
 func _replay_step(real: float) -> void:
 	if rplaying:
 		var t := minf(rend, rtime + real * REPLAY_SPEEDS[rspeed])
@@ -733,7 +799,7 @@ func _apply_replay(t: float) -> void:
 		if s.sunk and not was_sunk:
 			s.sunkAt = a.t
 			g._fx({"type": "boom", "x": s.x, "y": s.y, "t": 0, "life": 3, "size": s.L * 2})
-		if not s.sunk and fl & 4 and randf() < 0.08:
+		if not s.sunk and fl & 4 and not replay.has("shots") and randf() < 0.08:   # old replays without shots
 			g._fx({"type": "flash", "x": s.x, "y": s.y, "t": 0, "life": 0.6, "size": s.stats.main.cal if s.stats.get("main") else 150})
 		if not s.sunk and (s.wake.is_empty() or g.time - s.wake[s.wake.size() - 1].t > 3):
 			s.wake.append({"x": s.x - cos(s.heading) * s.L / 2, "y": s.y - sin(s.heading) * s.L / 2, "t": t})
@@ -745,6 +811,8 @@ func _apply_replay(t: float) -> void:
 		for s in g.ships:
 			s.wake = []
 		g.fx = []
+	_replay_schuesse(t, g.time)
+	_replay_torpedos(a, t)
 	g.time = t
 	var n := replay_log.filter(func(l): return l.t <= t)
 	if n.size() != g.log.size():
@@ -1099,7 +1167,7 @@ func _update_panel() -> void:
 			_orders(sel_box, sel.filter(func(x): return x.side == "player"))
 		else:
 			_ship_info(sel_box, sel[0])
-		_flotte()
+	_flotte_aktualisieren()
 	var lsig := "%d|%s" % [g.log.size(), (str(g.log[0].t) + g.log[0].text) if g.log.size() else ""]
 	if lsig != _log_sig:
 		_log_sig = lsig
@@ -1115,9 +1183,11 @@ func _update_panel() -> void:
 		log_box.text = "\n".join(zeilen)
 
 
+## What the order area shows depends only on the selected ships (other ships are covered by the 2-second refresh);
+## before 10.12.2026 every hit on any ship rebuilt the whole sidebar (spikes of 60–100 ms).
 func _signatur(sel: Array) -> String:
 	var teile := [g.selected.keys(), g.groups.size(), g.setup, g.landing_hold]
-	for s in g.ships:
+	for s in sel:
 		teile.append([int(s.hp), s.sunk, s.get("escaped"), s.follow, s.auto, s.order, s.ammo, s.fireMode, s.dcMode, s.target, s.torpAttack, s.get("zigzag"), s.light, shown(s), s.get("tCross") != null])
 	return str(teile)
 
@@ -1307,9 +1377,30 @@ func _ship_info(parent: Node, s: Dictionary) -> void:
 		UI.text(parent, UI.t("b.i.merchant"), true)
 
 
+## Fleet list: rebuilt only when its rows change; otherwise only the health bars move.
+func _flotte_aktualisieren() -> void:
+	var teile := []
+	for x in g.ships:
+		teile.append([x.sunk, x.get("escaped"), shown(x), x.get("seen"), g.selected.has(int(x.uid)), x.follow != null, x.get("slot") != null])
+	var sig := str(teile)
+	if sig != _flotte_sig:
+		_flotte_sig = sig
+		_flotte()
+		return
+	for x in g.ships:
+		var b = _flotte_balken.get(int(x.uid))
+		if b != null and is_instance_valid(b):
+			var f: float = x.hp / maxf(1, x.maxHp)
+			if absf(b.value - f) > 0.0005:
+				b.value = f
+				b.tooltip_text = "%s / %s" % [UI.fmt(x.hp), UI.fmt(x.maxHp)]
+				(b.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = UI.GOOD if f > 0.6 else (UI.WARN if f > 0.3 else UI.BAD)
+
+
 func _flotte() -> void:
 	for c in flotte_box.get_children():
 		c.queue_free()
+	_flotte_balken.clear()
 	for side in ["player", "enemy"]:
 		UI.ueberschrift(flotte_box, UI.t("b.own" if side == "player" else "b.foe"), false)
 		for x in g.ships:
@@ -1355,7 +1446,9 @@ func _flotte() -> void:
 			elif hidden:
 				UI.label(h, UI.t("b.outofsight" if x.seen else "b.notsighted"), UI.MUTED, 11)
 			else:
-				h.add_child(UI.hp_balken(x.hp, x.maxHp))
+				var hb := UI.hp_balken(x.hp, x.maxHp)
+				_flotte_balken[int(x.uid)] = hb
+				h.add_child(hb)
 			flotte_box.add_child(h)
 
 

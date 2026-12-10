@@ -24,6 +24,7 @@ const BATTLE_LIMIT := 120.0 * 60
 const CONTACT_LOST := 180.0
 const REC_DT := 3.0
 const REC_MAX := 2500
+const REC_SHOTS_MAX := 12000   # salvos kept for the replay
 const LIGHT_RANGE := 6000.0
 const FLARE_RADIUS := 3500.0
 const FLARE_LIFE := 60.0
@@ -428,7 +429,7 @@ func start_recording() -> void:
 	var st := serialize()
 	st.erase("rec")
 	st.log = []
-	rec = {"v": 1, "dt": REC_DT, "start": JSON.parse_string(JSON.stringify(st)), "frames": [], "nextT": time}
+	rec = {"v": 1, "dt": REC_DT, "start": JSON.parse_string(JSON.stringify(st)), "frames": [], "shots": [], "nextT": time}
 	record_frame()
 
 
@@ -444,8 +445,23 @@ func record_frame() -> void:
 		f.sm = smoke.map(func(c): return [jr(c.x), jr(c.y), jr(c.t), c.life])
 	if flares.size():
 		f.fl = flares.map(func(c): return [jr(c.x), jr(c.y), jr(c.t), c.life])
+	if torps.size():
+		f.tp = torps.map(func(t): return [jr(t.x), jr(t.y), jr(t.h * 100), 1 if t.side == "player" else 0, jr(t.left)])
 	rec.frames.append(f)
 	rec.nextT = time + rec.dt
+
+
+## A salvo for the replay: [t, x0, y0, shell speed, flags, calibre, x1, y1, x2, y2, …]
+## flags: 1 = big, 2 = HE, 4 = player. Reads only finished shells, so the simulation stays the same.
+func _record_salvo(ox: float, oy: float, g: Dictionary, ammo: String, side: String, barrels: int) -> void:
+	if rec == null or not rec.has("shots") or rec.shots.size() >= REC_SHOTS_MAX:
+		return
+	var z := [jr(time * 10) / 10.0, jr(ox), jr(oy), jr(g.velocity * 0.6),
+		(1 if g.cal >= 200 else 0) | (2 if ammo == "he" else 0) | (4 if side == "player" else 0), jr(g.cal)]
+	for sh in shells.slice(shells.size() - barrels):
+		z.append(jr(sh.x1))
+		z.append(jr(sh.y1))
+	rec.shots.append(z)
 
 
 func finish_recording():
@@ -1911,6 +1927,7 @@ func fire_salvo(s: Dictionary, turret, aim: Dictionary, dist: float, g: Dictiona
 		var rng := hypot(x1 - ox, y1 - oy)
 		shells.append({"x0": ox, "y0": oy, "x1": x1, "y1": y1, "t": -i * 0.15, "T": rng / (g.velocity * 0.6),
 			"g": g, "range": rng, "side": s.side, "owner": s.uid, "big": g.cal >= 200, "penMul": s.mods.pen, "ammo": ammo})
+	_record_salvo(ox, oy, g, ammo, s.side, barrels)
 	s.firedT = 20
 	_fx({"type": "flash", "x": ox, "y": oy, "t": 0, "life": 0.6, "size": g.cal})
 	ton("gun", g.cal, ox, oy)

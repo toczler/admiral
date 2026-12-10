@@ -9,8 +9,10 @@ The campaign map decides who rules the sea.
 **Download** for Windows and Linux: [latest release](https://github.com/toczler/admiral/releases/latest).
 The game runs fully offline and needs no account; there is no browser version.
 
-German and English: the **DE/EN** button in the header switches the language (the first start follows the system language).
-The **%** button next to it changes the interface size (85–130 %); the interface also scales with the window.
+German and English: the **DE/EN** button at the bottom of the left command rail switches the language (the first start
+follows the system language). The **%** button next to it changes the interface size (85–130 %); every page fits the
+window, and in small windows the rail shrinks to icons. Values are shown as icons with numbers; hover over an icon or
+a **?** for the explanation.
 Source code comments are in English; the identifiers are German.
 
 ![Battle: convoy escort](docs/battle.png)
@@ -18,7 +20,7 @@ Source code comments are in English; the identifiers are German.
 | | |
 |---|---|
 | ![Harbour](docs/harbour.png) | ![Design office](docs/design.png) |
-| ![Sea chart](docs/sea-chart.png) | |
+| ![Sea chart](docs/sea-chart.png) | ![Fleet](docs/fleet.png) |
 
 ## What you do
 
@@ -59,7 +61,8 @@ The game is saved automatically (Windows: `%APPDATA%\Godot\app_userdata\Admiral\
 - `export_windows.ps1` / `export_linux.ps1` build `export/windows/Admiral.exe` and `export/linux/admiral.x86_64`
   (set `$env:GODOT` to the Godot executable if `godot` is not on your PATH; the export templates must be installed).
 - Test options after `--`: `--testhilfe` (test buttons on the harbour page), `--testordner=<name>` (separate save
-  game), `--tab=<page>`, `--dev=resources,fleet`, `--gefecht[=start|ende]`, `--zoom=<factor>`, `--screenshot=<file.png>`.
+  game), `--tab=<page>`, `--dev=resources,fleet`, `--gefecht[=start|ende]`, `--wiederholung=<seconds>` (open the replay),
+  `--dialog=umbau|bericht|akte|nation`, `--fenster=<W>x<H>`, `--zoom=<factor>`, `--screenshot=<file.png>`.
 
 ## Tests
 

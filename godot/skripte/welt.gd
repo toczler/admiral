@@ -1835,7 +1835,12 @@ func store_replay(b: Dictionary, replay) -> void:
 	if not (replay.get("start") is Dictionary) or not replay.start.get("ships"):
 		return
 	if JSON.stringify(replay).length() > REPLAY_MAX_CHARS:
-		return
+		# too big: keep the movements, drop the shots and torpedo tracks first
+		replay.erase("shots")
+		for f in replay.frames:
+			f.erase("tp")
+		if JSON.stringify(replay).length() > REPLAY_MAX_CHARS:
+			return
 	b.replay = true
 	_ablegen(replay_key(b.id), replay)
 
