@@ -156,7 +156,9 @@ static func _griff(c: Color) -> ImageTexture:
 static func _haken(an: bool) -> ImageTexture:
 	var img := Image.create(20, 20, false, Image.FORMAT_RGBA8)
 	img.fill(OUTLINE)
-	img.fill_rect(Rect2i(2, 2, 16, 16), BRASS if an else Color("0c1824"))
+	img.fill_rect(Rect2i(2, 2, 16, 16), BRASS if an else Color("5d7f9e"))
+	if not an:
+		img.fill_rect(Rect2i(4, 4, 12, 12), Color("0c1824"))
 	if an:
 		for i in 5:
 			img.fill_rect(Rect2i(5 + i, 9 + i, 2, 2), OUTLINE)
@@ -232,8 +234,9 @@ static func label(parent: Node, t: String, farbe_ = null, groesse: int = 0) -> L
 	if farbe_ != null:
 		l.add_theme_color_override("font_color", farbe_)
 	if groesse:
-		l.add_theme_font_size_override("font_size", maxi(groesse, 12))
-	parent.add_child(l)
+		l.add_theme_font_size_override("font_size", maxi(groesse, 11))
+	if parent != null:
+		parent.add_child(l)
 	return l
 
 
@@ -337,6 +340,43 @@ static func bild(parent: Node, pfad: String, hoehe: float = 0) -> TextureRect:
 	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(tr)
 	return tr
+
+
+## Icon with a value next to it; the meaning goes into the tooltip
+static func wert(parent: Node, sym: String, txt: String, tip: String = "", farbe_ = null, sym_farbe = null) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.tooltip_text = tip
+	h.mouse_filter = Control.MOUSE_FILTER_PASS
+	var std: Color = {"money": BRASS, "prestige": BRASS, "time": Color("e8eef4"), "sailors": ACCENT, "crew": Color("c9d4de")}.get(sym, Color("9fb4c8"))
+	h.add_child(Symbol.neu(sym, 16, sym_farbe if sym_farbe != null else std))
+	var l := label(h, txt, farbe_ if farbe_ != null else TEXT, 15)
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	if parent != null:
+		parent.add_child(h)
+	return h
+
+
+## Small "?" that shows a longer explanation as tooltip (instead of paragraphs on the page)
+static func hilfe(parent: Node, tip: String) -> Control:
+	var c := Symbol.neu("help", 18, Color("9fb4c8"))
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	c.tooltip_text = html(tip).replace("[b]", "").replace("[/b]", "")
+	c.mouse_default_cursor_shape = Control.CURSOR_HELP
+	if parent != null:
+		parent.add_child(c)
+	return c
+
+
+## Heading with a "?" at the end of the line
+static func ueberschrift_hilfe(parent: Node, text_: String, tip: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	parent.add_child(h)
+	var u := ueberschrift(h, text_)
+	u.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if tip != "":
+		hilfe(h, tip).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return h
 
 
 # ---------------------------------------------------------------------------

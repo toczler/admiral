@@ -128,16 +128,12 @@ func _bauen() -> void:
 	follow_label.add_theme_color_override("font_color", UI.BRASS)
 	follow_label.visible = false
 	karte.add_child(follow_label)
-	var hilfe := Label.new()
-	hilfe.text = UI.t("b.help.mouse", {"night": UI.t("b.help.mouse.night") if g.night else ""}).replace("<b>", "").replace("</b>", "")
-	hilfe.add_theme_font_size_override("font_size", 11)
-	hilfe.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
-	hilfe.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	hilfe.position = Vector2(10, -22)
-	hilfe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# mouse and key help: a "?" in the corner of the map instead of a line of text
+	var hilfe := UI.hilfe(karte, UI.t("b.help.mouse", {"night": UI.t("b.help.mouse.night") if g.night else ""}).replace(" · ", "\n"))
+	hilfe.custom_minimum_size = Vector2(26, 26)
+	hilfe.size = Vector2(26, 26)
 	hilfe.visible = not replay_mode
-	karte.add_child(hilfe)
-	karte.resized.connect(func(): hilfe.position = Vector2(10, karte.size.y - 22); hilfe.size.x = maxf(100, karte.size.x - 160))
+	karte.resized.connect(func(): hilfe.position = Vector2(10, karte.size.y - 36))
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size.x = 340
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -171,32 +167,50 @@ func _bauen() -> void:
 
 
 func _baue_kopf() -> void:
-	UI.label(oben, g.mission.get("title", ""), UI.BRASS, 16)
+	var titel := UI.label(oben, g.mission.get("title", ""), UI.BRASS, 16)
+	titel.mouse_filter = Control.MOUSE_FILTER_PASS
 	if g.admiral is Dictionary:
 		var nm: String = g.admiral.name
-		var l := UI.label(oben, "⚑ %s %s" % [g.admiral.short, nm.split(" ")[-1]], UI.MUTED)
-		l.tooltip_text = "%s %s: %s" % [g.admiral.rank, nm, ", ".join(g.admiral.get("skills", [])) if g.admiral.get("skills") else UI.t("b.adm.noskills")]
+		titel.tooltip_text = "⚑ %s %s: %s" % [g.admiral.rank, nm, ", ".join(g.admiral.get("skills", [])) if g.admiral.get("skills") else UI.t("b.adm.noskills")]
 	uhr_label = UI.label(oben, "")
-	var wt := ("🌙 %s · " % UI.t("b.night") if g.night else "") + "☁ " + str(g.weather.name) + (" · " + UI.t("b.limited") if g.fog and not g.night else "")
-	UI.label(oben, wt, UI.MUTED).tooltip_text = UI.t("b.weather.fog.tip" if g.fog else "b.weather.tip")
-	pause_knopf = UI.knopf(oben, "⏸", func(): if not g.setup: paused = not paused; _update_top(), "small", UI.t("b.pause.tip"))
+	var wt := ("🌙 " if g.night else "") + "☁"
+	var wl := UI.label(oben, wt, UI.MUTED)
+	wl.mouse_filter = Control.MOUSE_FILTER_PASS
+	wl.tooltip_text = ((UI.t("b.night") + " · ") if g.night else "") + str(g.weather.name) + ((" · " + UI.t("b.limited")) if g.fog and not g.night else "") + "\n" + UI.t("b.weather.fog.tip" if g.fog else "b.weather.tip")
+	var sp0 := Control.new()
+	sp0.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	oben.add_child(sp0)
+	# time: pause and speeds as one group
+	var zeit := _gruppe(oben)
+	pause_knopf = UI.knopf(zeit, "⏸", func(): if not g.setup: paused = not paused; _update_top(), "small", UI.t("b.pause.tip"))
 	for i in G.SPEEDS.size():
-		var b := UI.knopf(oben, "%d×" % G.SPEEDS[i], func(): _speed(i), "small")
+		var b := UI.knopf(zeit, "%d×" % G.SPEEDS[i], func(): _speed(i), "small")
 		speed_knoepfe.append(b)
-	UI.knopf(oben, UI.t("b.pick.all"), _select_all, "small", UI.t("b.pick.all.tip"))
-	UI.knopf(oben, UI.t("b.pick.capital"), func(): _select_type("capital", Input.is_key_pressed(KEY_SHIFT)), "small", UI.t("b.pick.capital.tip"))
-	UI.knopf(oben, UI.t("b.pick.cruiser"), func(): _select_type("cruiser", Input.is_key_pressed(KEY_SHIFT)), "small", UI.t("b.pick.cruiser.tip"))
-	UI.knopf(oben, UI.t("hull.dd"), func(): _select_type("dd", Input.is_key_pressed(KEY_SHIFT)), "small", UI.t("b.pick.dd.tip"))
+	# selection by ship type: icons, the words in the tooltips
+	var wahl := _gruppe(oben)
+	UI.knopf(wahl, UI.t("b.pick.all"), _select_all, "small", UI.t("b.pick.all.tip"))
+	for typ in [["capital", "b.pick.capital", "b.pick.capital.tip"], ["cruiser", "b.pick.cruiser", "b.pick.cruiser.tip"], ["dd", "hull.dd", "b.pick.dd.tip"]]:
+		var t_: String = typ[0]
+		var kb := UI.knopf(wahl, "", func(): _select_type(t_, Input.is_key_pressed(KEY_SHIFT)), "small", UI.t(typ[1]) + " – " + UI.t(typ[2]))
+		kb.custom_minimum_size = Vector2(44, 30)
+		var sy := Symbol.neu(t_, 30, Color("c9d4de"))
+		sy.position = Vector2(7, 0)
+		kb.add_child(sy)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	oben.add_child(sp)
-	mute_knopf = UI.knopf(oben, "🔊", func(): if klang: klang.toggle_mute(); _update_top(), "small", UI.t("b.mute.tip"))
+	mute_knopf = UI.knopf(oben, "", func(): if klang: klang.toggle_mute(); _update_top(), "small", UI.t("b.mute.tip"))
+	mute_knopf.custom_minimum_size = Vector2(38, 30)
+	var ms := Symbol.neu("sound", 18, Color("c9d4de"))
+	ms.position = Vector2(10, 6)
+	mute_knopf.add_child(ms)
+	mute_knopf.set_meta("symbol", ms)
 	var vol := HSlider.new()
 	vol.min_value = 0
 	vol.max_value = 1
 	vol.step = 0.05
 	vol.value = klang.volume if klang else 0.6
-	vol.custom_minimum_size.x = 80
+	vol.custom_minimum_size.x = 64
 	vol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	vol.tooltip_text = UI.t("b.volume")
 	vol.value_changed.connect(func(v): if klang: klang.set_volume(v))
@@ -205,6 +219,14 @@ func _baue_kopf() -> void:
 		if not g.ended:
 			_frage(UI.t("b.retreat.confirm"), func(): g.finish("retreat"); _nach_ende()), "danger")
 	_update_top()
+
+
+## Buttons that belong together sit next to each other without gaps
+func _gruppe(parent: Node) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 2)
+	parent.add_child(h)
+	return h
 
 
 func _baue_replay_leiste() -> void:
@@ -244,7 +266,7 @@ func _update_top() -> void:
 	for i in speed_knoepfe.size():
 		speed_knoepfe[i].modulate = UI.BRASS if (not paused and i == g.speed_idx) else Color.WHITE
 	if mute_knopf and klang:
-		mute_knopf.text = "🔇" if klang.muted else "🔊"
+		mute_knopf.get_meta("symbol").setzen("mute" if klang.muted else "sound")
 
 
 func _speed(i: int) -> void:
@@ -1120,57 +1142,80 @@ func _ship_info(parent: Node, s: Dictionary) -> void:
 	if s.side == "enemy":
 		sub += " · " + UI.farbe(UI.t("b.enemy"), UI.BAD)
 	UI.text(parent, sub, true)
-	UI.balken(parent, s.hp / s.maxHp, 300)
+	var hz := HBoxContainer.new()
+	parent.add_child(hz)
+	var hb := UI.balken(hz, s.hp / s.maxHp, 200)
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.label(hz, "%s / %s" % [UI.fmt(s.hp), UI.fmt(s.maxHp)], UI.MUTED, 12)
+	hz.tooltip_text = UI.t("b.i.struct")
 	var g_: Dictionary = s.stats.main
 	var hdg := fmod(fmod(s.heading / G.DEG, 360) + 450, 360)
-	var zeilen := []
+	var raster := GridContainer.new()
+	raster.columns = 2
+	raster.add_theme_constant_override("h_separation", 16)
+	raster.add_theme_constant_override("v_separation", 4)
 	if replay_mode:
-		zeilen = [[UI.t("b.i.struct"), "%s / %s" % [UI.fmt(s.hp), UI.fmt(s.maxHp)]], [UI.t("col.speed"), "%s kn" % UI.fmt(s.v / G.KN, 1)], [UI.t("b.i.course"), "%s°" % UI.fmt(hdg)]]
-		UI.tabelle(parent, ["", ""], zeilen)
+		parent.add_child(raster)
+		UI.wert(raster, "speed", "%s kn" % UI.fmt(s.v / G.KN, 1), UI.t("col.speed"))
+		UI.wert(raster, "seekarte", "%s°" % UI.fmt(hdg), UI.t("b.i.course"))
 		return
+	# own ships: orders first (they matter most), the figures below
+	if s.side == "player" and not s.merchant:
+		_orders(parent, [s])
+		parent.add_child(HSeparator.new())
+	parent.add_child(raster)
 	var target = g.by_uid(s.target) if s.target != null else null
 	var t_visible: bool = target != null and g.can_see(s.side, target)
 	var dist: float = G.hypot(target.x - s.x, target.y - s.y) if target != null else 0.0
 	var lead = g.by_uid(s.follow) if s.follow != null else null
-	zeilen.append([UI.t("b.i.struct"), "%s / %s" % [UI.fmt(s.hp), UI.fmt(s.maxHp)]])
-	zeilen.append([UI.t("col.crew"), UI.rank_name(s.rank)])
-	zeilen.append([UI.t("col.speed"), "%s / %s kn" % [UI.fmt(s.v / G.KN, 1), UI.fmt(s.stats.speed)]])
-	zeilen.append([UI.t("b.i.course"), "%s°%s" % [UI.fmt(hdg), (" · " + UI.t("b.i.follows", {"name": UI.esc(lead.name)})) if lead != null else ""]])
-	zeilen.append([UI.t("col.armour"), "%d / %d mm" % [int(s.stats.belt), int(s.stats.deck)]])
-	zeilen.append([UI.t("b.target"), ("%s · %s km%s" % [UI.esc(target.name), UI.fmt(dist / 1000, 1), "" if t_visible else " (%s)" % UI.t("b.outofsight")]) if target != null else "–"])
-	zeilen.append([UI.t("b.i.fc"), "%d %%" % roundi(s.aim / 1.6 * 100)])
+	var klein := func(sym: String, txt: String, tip: String, c = null):
+		var w := UI.wert(raster, sym, txt, tip, c)
+		w.get_child(1).add_theme_font_size_override("font_size", 13)
+		return w
+	klein.call("speed", "%s / %s kn" % [UI.fmt(s.v / G.KN, 1), UI.fmt(s.stats.speed)], UI.t("col.speed"))
+	klein.call("seekarte", "%s°" % UI.fmt(hdg), UI.t("b.i.course") + ((" · " + UI.t("b.i.follows", {"name": lead.name})) if lead != null else ""))
+	klein.call("crew", UI.rank_name(s.rank), UI.t("col.crew"))
+	klein.call("armour", "%d / %d mm" % [int(s.stats.belt), int(s.stats.deck)], UI.t("col.armour"))
+	klein.call("eye", "%d %%" % roundi(s.aim / 1.6 * 100), UI.t("b.i.fc"))
 	if s.side == "player" and g.fog:
-		zeilen.append([UI.t("b.i.view"), "%d %%" % roundi(g.weather.factor * s.mods.optics * 100)])
+		klein.call("eye", "%d %%" % roundi(g.weather.factor * s.mods.optics * 100), UI.t("b.i.view"), UI.ACCENT)
+	if s.get("mainAmmoMax"):
+		klein.call("munition", "%s / %s" % [UI.fmt(s.mainAmmo), UI.fmt(s.mainAmmoMax)], UI.t("b.i.rounds") + ((" · " + UI.t("b.i.secrounds", {"n": UI.fmt(s.secAmmo)})) if s.get("secAmmoMax") else ""))
+	var ammo_now := UI.t("b.ammo.he.short" if s.get("ammoNow") == "he" else "b.ammo.ap.short")
+	klein.call("guns", ("%s (%s)" % [UI.t("b.dc.auto"), ammo_now]) if s.ammo == "auto" else UI.t(AMMO_NAMES[s.ammo]), UI.t("b.i.ammo"))
 	if s.stats.torps:
 		var tl := g.torps_left(s)
-		var tt := UI.t("b.i.torps", {"n": int(tl), "of": int(s.stats.torps)}) + " · " + (UI.t("b.i.spent") if not tl else (UI.t("b.tu.reload", {"n": int(ceil(s.torpReload))}) if s.torpReload > 0 else UI.t("adm.ready")))
-		if s.get("tubesOut"):
-			tt += " · " + UI.farbe(UI.t("b.i.tubesout", {"n": int(s.tubesOut)}), UI.BAD)
-		zeilen.append([UI.t("de.torpedoes"), tt])
-	if s.get("mainAmmoMax"):
-		zeilen.append([UI.t("b.i.rounds"), "%s / %s%s" % [UI.fmt(s.mainAmmo), UI.fmt(s.mainAmmoMax), (" · " + UI.t("b.i.secrounds", {"n": UI.fmt(s.secAmmo)})) if s.get("secAmmoMax") else ""]])
-	var ammo_now := UI.t("b.ammo.he.short" if s.get("ammoNow") == "he" else "b.ammo.ap.short")
-	zeilen.append([UI.t("b.i.ammo"), ("%s (%s)" % [UI.t("b.dc.auto"), ammo_now]) if s.ammo == "auto" else UI.t(AMMO_NAMES[s.ammo])])
+		var tt := "%d / %d" % [int(tl), int(s.stats.torps)] + " · " + (UI.t("b.i.spent") if not tl else ("%d s" % int(ceil(s.torpReload)) if s.torpReload > 0 else UI.t("adm.ready")))
+		klein.call("torpedo", tt, UI.t("de.torpedoes") + ((" · " + UI.t("b.i.tubesout", {"n": int(s.tubesOut)})) if s.get("tubesOut") else ""), UI.BAD if s.get("tubesOut") else null)
+	# target on its own line (names can be long)
+	UI.wert(parent, "target", ("%s · %s km%s" % [target.name, UI.fmt(dist / 1000, 1), "" if t_visible else " (%s)" % UI.t("b.outofsight")]) if target != null else "–", UI.t("b.target"))
+	# damage and special states as coloured chips
+	var lage := UI.fluss(parent)
 	if s.fire > 0:
-		zeilen.append([UI.farbe(UI.t("b.i.fire"), UI.BAD), "🔥"])
+		UI.wert(lage, "fire", UI.t("b.i.fire"), UI.t("b.i.fire"), UI.BAD)
 	if s.water > 0.5 or s.leaks:
-		zeilen.append([UI.farbe(UI.t("b.i.flooding"), UI.ACCENT), "%s %%%s" % [UI.fmt(s.water), (" · " + UI.t("b.i.leaks" if s.leaks > 1 else "b.i.leak", {"n": int(s.leaks)})) if s.leaks else ""]])
+		UI.wert(lage, "water", "%s %%" % UI.fmt(s.water) + ((" · " + UI.t("b.i.leaks" if s.leaks > 1 else "b.i.leak", {"n": int(s.leaks)})) if s.leaks else ""), UI.t("b.i.flooding"), UI.ACCENT)
 	if s.dc:
-		zeilen.append([UI.farbe(UI.t("b.i.dc"), UI.WARN), UI.t("b.i.active")])
+		UI.wert(lage, "reparatur", UI.t("b.i.dc"), UI.t("b.i.dc"), UI.WARN, UI.WARN)
 	if s.smokeT > 0:
-		zeilen.append([UI.t("b.o.smoke"), UI.t("b.i.smoking")])
+		UI.wert(lage, "smoke", UI.t("b.i.smoking"), UI.t("b.o.smoke"))
 	if s.engine < 1:
-		zeilen.append([UI.farbe(UI.t("b.i.engine"), UI.WARN), "%d %%" % roundi(s.engine * 100)])
-	UI.tabelle(parent, ["", ""], zeilen)
-	UI.text(parent, "%d×%d %s, %s" % [int(s.stats.main_turrets), int(s.stats.main_barrels), UI.cal_name(g_.cal), UI.t("b.i.range", {"km": UI.fmt(g_.range / 1000, 1)})], true)
+		UI.wert(lage, "engine", "%d %%" % roundi(s.engine * 100), UI.t("b.i.engine"), UI.WARN, UI.WARN)
+	# turrets: one chip each, the reason in the tooltip
 	var arc_name := {"fore": UI.t("b.arc.fore"), "mid": UI.t("b.arc.mid"), "aft": UI.t("b.arc.aft")}
-	var tu := []
+	var tz := UI.fluss(parent)
+	var kopf := UI.label(tz, "%d×%d %s" % [int(s.stats.main_turrets), int(s.stats.main_barrels), UI.cal_name(g_.cal)], UI.MUTED, 12)
+	kopf.tooltip_text = UI.t("b.i.range", {"km": UI.fmt(g_.range / 1000, 1)})
+	kopf.mouse_filter = Control.MOUSE_FILTER_PASS
 	for t in s.turrets:
 		var st: String
+		var c := UI.MUTED
 		if t.disabled:
-			st = UI.farbe(UI.t("b.tu.out"), UI.BAD)
+			st = UI.t("b.tu.out")
+			c = UI.BAD
 		elif t.reload > 0:
 			st = UI.t("b.tu.reload", {"n": int(ceil(t.reload))})
+			c = UI.WARN
 		elif s.get("smokeBlocked"):
 			st = UI.t("b.tu.smoke")
 		elif not t_visible:
@@ -1178,17 +1223,17 @@ func _ship_info(parent: Node, s: Dictionary) -> void:
 		elif dist > g_.range:
 			st = UI.t("b.tu.range")
 		elif s.get("mainAmmo") != null and s.mainAmmo <= 0:
-			st = UI.farbe(UI.t("b.tu.noammo"), UI.BAD)
+			st = UI.t("b.tu.noammo")
+			c = UI.BAD
 		elif dist > g.fire_range(s, g_):
 			st = UI.t("b.tu.hold") if s.fireMode == "hold" else UI.t("b.tu.waiting", {"km": UI.fmt(g.fire_range(s, g_) / 1000, 1)})
 		else:
-			st = UI.farbe(UI.t("b.tu.ready"), UI.GOOD) if t.canFire else UI.t("b.tu.training")
-		tu.append("%s: %s" % [arc_name.get(t.arc, t.arc), st])
-	UI.text(parent, "\n".join(tu), true)
+			st = UI.t("b.tu.ready") if t.canFire else UI.t("b.tu.training")
+			c = UI.GOOD if t.canFire else UI.MUTED
+		var chip := UI.wert(tz, "guns", arc_name.get(t.arc, t.arc), st, c, c)
+		chip.get_child(1).add_theme_font_size_override("font_size", 12)
 	if s.merchant:
 		UI.text(parent, UI.t("b.i.merchant"), true)
-	elif s.side == "player":
-		_orders(parent, [s])
 
 
 func _flotte() -> void:
@@ -1428,7 +1473,8 @@ func _zeichnen() -> void:
 		# names of ships close together would overlap: then only the first one (and selected ships) get a name
 		var nz := _namenszeile(nm, font)
 		var nb := nz.get_size().x
-		var nr := Rect2(p.x - nb / 2 - 2, ly - 13, nb + 4, 16)
+		# the area covers name and health bar, so that ships in close line ahead do not stack their labels
+		var nr := Rect2(p.x - maxf(nb, 46) / 2 - 2, ly - 13, maxf(nb, 46) + 4, 25)
 		var frei := g.selected.has(int(s.uid))
 		if not frei:
 			frei = true
@@ -1442,6 +1488,8 @@ func _zeichnen() -> void:
 			nz.draw_outline(ci.get_canvas_item(), tp, 4, UI.OUTLINE)
 			nz.draw(ci.get_canvas_item(), tp, Color("e3eef8") if s.side == "player" else Color("ffc9bf"))
 		var f: float = s.hp / s.maxHp
+		if not frei and f > 0.999 and s.water <= 0.5:
+			continue   # undamaged ship without room for a label: the ship alone says enough
 		ci.draw_rect(Rect2(p.x - 23, ly + 3, 46, 7), UI.OUTLINE)
 		ci.draw_rect(Rect2(p.x - 21, ly + 5, 42 * f, 3), UI.GOOD if f > 0.6 else (UI.WARN if f > 0.3 else UI.BAD))
 		if s.water > 0.5:

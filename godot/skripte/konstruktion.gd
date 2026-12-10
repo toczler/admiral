@@ -32,25 +32,29 @@ var _neu: Button
 var _ueber: Button
 var _liste: VBoxContainer
 var _ausgaben := {}
+var _oben: HBoxContainer
 
 
 func einrichten(h, config: Dictionary) -> void:
 	haupt = h
 	cfg = config
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# three columns that fill the window height; each scrolls on its own, the side view stays in sight
 	var oben := HBoxContainer.new()
+	_oben = oben
 	oben.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	oben.add_theme_constant_override("separation", 12)
 	add_child(oben)
-	_steuer = UI.karte(oben, "", 320)
-	_steuer.get_parent().size_flags_horizontal = Control.SIZE_FILL
+	var sk := UI.karte(oben, "", 300)
+	sk.get_parent().size_flags_horizontal = Control.SIZE_FILL
+	_steuer = _rollen(sk)
 	var mitte := VBoxContainer.new()
 	mitte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mitte.size_flags_stretch_ratio = 1.6
 	oben.add_child(mitte)
 	var k := UI.karte(mitte)
 	_bild = Control.new()
-	_bild.custom_minimum_size = Vector2(300, 240)
+	_bild.custom_minimum_size = Vector2(300, 190)
 	_bild.draw.connect(func(): SZ.side_view(_bild, _bild.size, stats, show_armor, get_theme_default_font()))
 	_bild.resized.connect(_bild.queue_redraw)
 	k.add_child(_bild)
@@ -59,10 +63,12 @@ func einrichten(h, config: Dictionary) -> void:
 	cb.toggled.connect(func(on): show_armor = on; _bild.queue_redraw())
 	k.add_child(cb)
 	_gewicht = Control.new()
-	_gewicht.custom_minimum_size.y = 16
+	_gewicht.custom_minimum_size.y = 22
 	_gewicht.draw.connect(_zeichne_gewicht)
 	k.add_child(_gewicht)
+	# the weight legend is shown as tooltip of the bar (less text on the page)
 	_legende = UI.fluss(k)
+	_legende.visible = false
 	var sv := UI.karte(mitte)
 	UI.label(sv, UI.t("de.classname"), UI.MUTED, 12)
 	_name = LineEdit.new()
@@ -72,15 +78,34 @@ func einrichten(h, config: Dictionary) -> void:
 	sv.add_child(_name)
 	_fehler = VBoxContainer.new()
 	sv.add_child(_fehler)
-	var akt := UI.zeile(sv)
+	var akt := UI.fluss(sv)
 	_neu = UI.knopf(akt, UI.t("de.savenew"), func(): _speichern(false), "primary")
 	_ueber = UI.knopf(akt, UI.t("de.saveover"), func(): _speichern(true))
 	_ueber.visible = false
 	UI.knopf(akt, UI.t("de.suggest"), func(): suggest(design.hull, design.displacement))
-	_werte = UI.karte(oben, "", 300)
-	_werte.get_parent().size_flags_horizontal = Control.SIZE_FILL
-	_liste = UI.karte(self, UI.t("de.designs"))
+	var lk := UI.karte(mitte, UI.t("de.designs"))
+	lk.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_liste = _rollen(lk)
+	var wk := UI.karte(oben, "", 290)
+	wk.get_parent().size_flags_horizontal = Control.SIZE_FILL
+	_werte = _rollen(wk)
 	suggest("cl", 5500)
+
+
+## The page height is set by main.gd (window height minus margins)
+func hoehe_setzen(h: float) -> void:
+	_oben.custom_minimum_size.y = h
+
+
+func _rollen(parent: Node) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	return v
 
 
 func set_unlocks(u: Dictionary) -> void:
@@ -229,6 +254,10 @@ func _render_stats() -> void:
 	_gewicht.queue_redraw()
 	for c in _legende.get_children():
 		c.queue_free()
+	var tip := []
+	for k in s.weights:
+		tip.append("■ %s: %s t" % [UI.t("weight." + k), UI.fmt(s.weights[k])])
+	_gewicht.tooltip_text = "\n".join(tip)
 	for k in s.weights:
 		var l := UI.label(_legende, "■ %s %s t" % [UI.t("weight." + k), UI.fmt(s.weights[k])], WEIGHT_COLORS.get(k, Color.GRAY), 11)
 		l.add_theme_color_override("font_color", WEIGHT_COLORS.get(k, Color.GRAY).lightened(0.25))
@@ -268,24 +297,34 @@ func _render_stats() -> void:
 func set_designs(list: Array) -> void:
 	designs = list
 	for c in _liste.get_children():
-		if c is GridContainer or c is Label or c is RichTextLabel:
-			if c.get_index() > 0:
-				c.queue_free()
+		c.queue_free()
 	if list.is_empty():
 		UI.text(_liste, UI.t("de.nodesigns"), true)
 		return
-	var zeilen := []
+	# one compact row per design; the actions as icon buttons
 	for d in list:
 		var s: Dictionary = d.stats
-		var akt := HBoxContainer.new()
 		var id = d.id
-		UI.knopf(akt, UI.t("de.edit"), func(): _laden(id), "small")
-		UI.knopf(akt, UI.t("de.buildit"), func(): haupt.bauen(id), "small")
-		UI.knopf(akt, UI.t("de.delete"), func(): _loeschen(id), "danger")
-		zeilen.append(["[b]%s[/b]" % UI.esc(d.name), UI.hull_name(s), "%s t" % UI.fmt(s.displacement), "%d kn" % int(s.speed), UI.armament(s),
-			"%d / %d mm" % [int(s.belt), int(s.deck)], "%s %s" % [UI.fmt(s.cost), UI.waehrung], "%s t" % UI.fmt(s.steel), UI.fmt_span(s.build_min), akt])
-	UI.tabelle(_liste, [UI.t("col.class"), UI.t("col.type"), UI.t("col.disp"), UI.t("col.speed"), UI.t("col.armament"), UI.t("col.armour"),
-		UI.t("col.cost"), UI.t("res.steel"), UI.t("col.buildtime"), ""], zeilen)
+		var z := HBoxContainer.new()
+		_liste.add_child(z)
+		var nv := VBoxContainer.new()
+		nv.add_theme_constant_override("separation", -2)
+		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		z.add_child(nv)
+		UI.label(nv, d.name, UI.BRASS if edit_id != null and int(edit_id) == int(id) else UI.TEXT, 15)
+		var unter := UI.label(nv, "%s · %s t · %d kn · %s %s" % [UI.hull_name(s), UI.fmt(s.displacement), int(s.speed), UI.fmt(s.cost), UI.waehrung], UI.MUTED, 12)
+		unter.clip_text = true
+		unter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		unter.tooltip_text = "%s · %d / %d mm · %s t · %s" % [UI.armament(s), int(s.belt), int(s.deck), UI.fmt(s.steel), UI.fmt_span(s.build_min)]
+		unter.mouse_filter = Control.MOUSE_FILTER_PASS
+		for e in [["konstruktion", "de.edit", func(): _laden(id), ""], ["werft", "de.buildit", func(): haupt.bauen(id), ""], ["", "de.delete", func(): _loeschen(id), "danger"]]:
+			var b := UI.knopf(z, "✕" if e[0] == "" else "", e[2], e[3], UI.t(e[1]))
+			b.custom_minimum_size = Vector2(36, 32)
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			if e[0] != "":
+				var sy := Symbol.neu(e[0], 18, Color("c9d4de"))
+				sy.position = Vector2(9, 5)
+				b.add_child(sy)
 
 
 func _speichern(ueber: bool) -> void:
