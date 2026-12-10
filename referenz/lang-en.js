@@ -792,7 +792,7 @@ export default {
     'x.Krupp-Panzerstahl: +8 % Schutzwirkung der Panzerung': 'Krupp armour steel: +8 % armour protection',
     'x.Kleinere Werftindustrie: Schiffbau dauert 10 % länger': 'Smaller shipbuilding industry: construction takes 10 % longer',
     'x.Größte Werftindustrie der Welt: Schiffbau 15 % schneller': 'World\'s largest shipbuilding industry: construction 15 % faster',
-    'x.Unsichere Munitionskammern: Kammerexplosionen 50 % wahrscheinlicher': 'Unsafe magazines: magazine explosions 50 % more likely',
+    'x.Unsichere Munitionskammern: Kammerexplosionen fünfmal so wahrscheinlich, schon ab 20,3 cm': 'Unsafe magazines: magazine explosions five times as likely, already from 20.3 cm',
     'x.Größte Volkswirtschaft: Staatshaushalt +15 %': 'Largest economy: state budget +15 %',
     'x.Wenig Übung in schlechter Sicht: −10 % Sichtweite': 'Little practice in poor visibility: −10 % visual range',
     'x.Langlanze-Torpedos: +20 % Torpedoreichweite und -wirkung': 'Long Lance torpedoes: +20 % torpedo range and effect',

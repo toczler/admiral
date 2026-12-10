@@ -2457,7 +2457,10 @@ class Battle {
     critical(v, g, deck, shooter) {
         const roll = Math.random();
         const cls = v.side === 'player' ? 'bad' : 'good';
-        if (g.cal >= 280 && roll < (deck ? 0.008 : 0.003) * (v.magazine || 1)) {
+        // unsafe magazines (magazine > 1, Britain): explode more often and already from 20.3 cm shells
+        // (10.12.2026: with x1.5 from 28 cm only, the weakness had no effect in any test battle)
+        const mag = v.magazine || 1;
+        if (g.cal >= (mag > 1 ? 203 : 280) && roll < (deck ? 0.008 : 0.003) * mag) {
             this.addLog(`💥 ${tr('b.log.magazine', { name: v.name })}`, cls);
             this.fx.push({ type: 'boom', x: v.x, y: v.y, t: 0, life: 4, size: 900 });
             sound.explosion(1.5, this.att(v.x, v.y));

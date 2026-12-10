@@ -133,9 +133,9 @@ static func _nationen() -> Dictionary:
 			"admirals": ["Edward Hastings", "Arthur Pemberton", "George Whitcombe", "Henry Ashford", "Charles Wainwright",
 				"Frederick Mallory", "Richard Thornbury", "William Carrick"],
 			"forts": BATTERY_NAMES,
-			"armor": 1, "build": 0.85, "magazine": 1.5,
+			"armor": 1, "build": 0.85, "magazine": 5,
 			"bonus": "Größte Werftindustrie der Welt: Schiffbau 15 % schneller",
-			"weakness": "Unsichere Munitionskammern: Kammerexplosionen 50 % wahrscheinlicher",
+			"weakness": "Unsichere Munitionskammern: Kammerexplosionen fünfmal so wahrscheinlich, schon ab 20,3 cm",
 			"regionNames": {
 				"heimat": "Heimatgewässer", "ostsee": "Irische See", "kueste": "Themsemündung", "skagerrak": "Firth of Forth",
 				"dogger": "Doggerbank", "nordsee": "Nördliche Nordsee", "kanal": "Helgoländer Bucht", "shetland": "Skagerrak",

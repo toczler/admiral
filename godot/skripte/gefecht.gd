@@ -2047,7 +2047,10 @@ func shell_hit(sh: Dictionary, v: Dictionary) -> void:
 func critical(v: Dictionary, g: Dictionary, deck: bool, shooter) -> void:
 	var roll := rnd()
 	var cls := "bad" if v.side == "player" else "good"
-	if g.cal >= 280 and roll < (0.008 if deck else 0.003) * float(v.get("magazine", 1) if v.get("magazine") else 1):
+	# unsafe magazines (magazine > 1, Britain): explode more often and already from 20.3 cm shells (10.12.2026: with
+	# x1.5 from 28 cm only, the weakness had no effect in any test battle; a fleet battle has only ~8 eligible hits)
+	var mag: float = float(v.get("magazine", 1) if v.get("magazine") else 1)
+	if g.cal >= (203 if mag > 1 else 280) and roll < (0.008 if deck else 0.003) * mag:
 		add_log("💥 " + tr_("b.log.magazine", {"name": v.name}), cls)
 		_fx({"type": "boom", "x": v.x, "y": v.y, "t": 0, "life": 4, "size": 900})
 		ton("explosion", 1.5, v.x, v.y)

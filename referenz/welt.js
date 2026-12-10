@@ -251,9 +251,9 @@ const NATIONS = {
         admirals: ['Edward Hastings', 'Arthur Pemberton', 'George Whitcombe', 'Henry Ashford', 'Charles Wainwright',
             'Frederick Mallory', 'Richard Thornbury', 'William Carrick'],
         forts: BATTERY_NAMES,
-        armor: 1, build: 0.85, magazine: 1.5,   // before: 2 (too strong at night, 7:1 against Germany)
+        armor: 1, build: 0.85, magazine: 5,   // 10.12.2026: 1.5 (and 2) from 28 cm had no effect in test battles, a fleet battle has only ~8 eligible hits; x5 from 20.3 cm = ~0.2 explosions per fleet battle
         bonus: 'Größte Werftindustrie der Welt: Schiffbau 15 % schneller',
-        weakness: 'Unsichere Munitionskammern: Kammerexplosionen 50 % wahrscheinlicher',
+        weakness: 'Unsichere Munitionskammern: Kammerexplosionen fünfmal so wahrscheinlich, schon ab 20,3 cm',
         // sea areas from the British point of view (same connections, map mirrored)
         regionNames: {
             heimat: 'Heimatgewässer', ostsee: 'Irische See', kueste: 'Themsemündung', skagerrak: 'Firth of Forth',

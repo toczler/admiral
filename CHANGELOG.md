@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 – 2026-12-10
+
+- Balance: Britain's weakness now matters. Magazine explosions are five times as likely (was 1.5×) and already
+  possible from 20.3 cm shells (was 28 cm). In test battles the old value never made a difference, while Britain
+  builds ships 15 % faster.
+
 ## 0.2.1 – 2026-12-10
 
 - Saving in Godot's binary format, ZSTD-compressed: saving a replay is about 7× faster (no more freeze at the end
