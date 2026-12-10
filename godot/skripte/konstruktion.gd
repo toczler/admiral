@@ -26,6 +26,7 @@ var _bild: Control
 var _gewicht: Control
 var _legende: HFlowContainer
 var _werte: VBoxContainer
+var _werte_spalten := 2
 var _fehler: VBoxContainer
 var _name: LineEdit
 var _neu: Button
@@ -86,13 +87,26 @@ func einrichten(h, config: Dictionary) -> void:
 	var lk := UI.karte(mitte, UI.t("de.designs"))
 	lk.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_liste = _rollen(lk)
-	var wk := UI.karte(oben, "", 290)
-	wk.get_parent().size_flags_horizontal = Control.SIZE_FILL
+	var wk := UI.karte(oben, "", 220)
+	wk.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wk.get_parent().size_flags_stretch_ratio = 1.0
 	_werte = _rollen(wk)
+	# The value grid must not push the card wider: content is never scrolled sideways,
+	# instead the grid switches to one column when the card gets narrow.
+	var wsc: ScrollContainer = _werte.get_parent()
+	wsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	wsc.resized.connect(func():
+		if _spalten() != _werte_spalten:
+			_render_stats())
 	suggest("cl", 5500)
 
 
 ## The page height is set by main.gd (window height minus margins)
+func _spalten() -> int:
+	var sc: Control = _werte.get_parent()
+	return 2 if sc.size.x >= 255 else 1
+
+
 func hoehe_setzen(h: float) -> void:
 	_oben.custom_minimum_size.y = h
 
@@ -265,27 +279,48 @@ func _render_stats() -> void:
 		c.queue_free()
 	var g: Dictionary = s.main
 	UI.ueberschrift(_werte, UI.hull_name(s))
-	var kv := func(rows: Array): UI.tabelle(_werte, ["", ""], rows)
-	kv.call([[UI.t("de.disp"), "%s t" % UI.fmt(s.displacement)], [UI.t("de.used"), "%s t" % UI.fmt(s.weight_total)],
-		[UI.t("de.free"), UI.farbe("%s t" % UI.fmt(s.free), UI.GOOD if s.free >= 0 else UI.BAD)],
-		[UI.t("de.size"), "%s × %s m" % [UI.fmt(s.length, 1), UI.fmt(s.beam, 1)]], [UI.t("de.power"), UI.t("de.hp", {"n": UI.fmt(s.shp)})],
-		[UI.t("de.speed"), "%d kn" % int(s.speed)], [UI.t("de.turn"), "%s °/s" % UI.fmt(s.turn_rate, 1)], [UI.t("de.struct"), UI.fmt(s.hp)]])
+	# Values as icon + number in a grid; the label sits in the tooltip.
+	_werte_spalten = _spalten()
+	var gitter := func(rows: Array) -> void:
+		var gc := GridContainer.new()
+		gc.columns = _werte_spalten
+		gc.add_theme_constant_override("h_separation", 12)
+		gc.add_theme_constant_override("v_separation", 4)
+		_werte.add_child(gc)
+		for r in rows:
+			var w := UI.wert(gc, r[0], r[1], r[2], r[3] if r.size() > 3 else null)
+			w.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var frei_ok: bool = s.free >= 0
+	gitter.call([
+		["disp", "%s t" % UI.fmt(s.displacement), UI.t("de.disp")],
+		["steel", "%s t" % UI.fmt(s.weight_total), UI.t("de.used")],
+		["ok" if frei_ok else "fire", "%s t" % UI.fmt(s.free), UI.t("de.free"), UI.GOOD if frei_ok else UI.BAD],
+		["konstruktion", "%s × %s m" % [UI.fmt(s.length, 1), UI.fmt(s.beam, 1)], UI.t("de.size")],
+		["engine", UI.t("de.hp", {"n": UI.fmt(s.shp)}), UI.t("de.power")],
+		["speed", "%d kn" % int(s.speed), UI.t("de.speed")],
+		["seekarte", "%s °/s" % UI.fmt(s.turn_rate, 1), UI.t("de.turn")],
+		["hp", UI.fmt(s.hp), UI.t("de.struct")]])
 	UI.ueberschrift(_werte, UI.t("col.armament"), false)
-	var arm := [[UI.t("de.main"), "%d×%d %s" % [int(s.main_turrets), int(s.main_barrels), UI.cal_name(g.cal)]], [UI.t("de.shell"), "%s kg" % UI.fmt(g.shell_kg, 1)],
-		[UI.t("de.broadside"), "%s kg" % UI.fmt(s.broadside_kg)], [UI.t("de.range"), "%s km" % UI.fmt(g.range / 1000.0, 1)],
-		[UI.t("de.rof"), UI.t("de.rof.unit", {"n": UI.fmt(60 / g.reload, 1)})], [UI.t("de.velocity"), "%d m/s" % int(g.velocity)],
-		[UI.t("de.pen", {"km": 10}), UI.t("de.pen.value", {"side": s.pen_10km[0], "deck": s.pen_10km[1]})],
-		[UI.t("de.pen", {"km": 20}), ("%d mm / %d mm" % [s.pen_20km[0], s.pen_20km[1]]) if g.range >= 20000 else UI.t("de.outofrange")]]
+	UI.wert(_werte, "guns", "%d×%d %s" % [int(s.main_turrets), int(s.main_barrels), UI.cal_name(g.cal)], UI.t("de.main"))
+	var pen20 := ("%d / %d mm" % [s.pen_20km[0], s.pen_20km[1]]) if g.range >= 20000 else "–"
+	var arm := [
+		["munition", "%s kg" % UI.fmt(g.shell_kg, 1), UI.t("de.shell")],
+		["fire", "%s kg" % UI.fmt(s.broadside_kg), UI.t("de.broadside")],
+		["target", "%s km" % UI.fmt(g.range / 1000.0, 1), UI.t("de.range")],
+		["time", "%s/min" % UI.fmt(60 / g.reload, 1), UI.t("de.rof.unit", {"n": UI.fmt(60 / g.reload, 1)})],
+		["speed", "%d m/s" % int(g.velocity), UI.t("de.velocity")],
+		["armour", "10 km: %d / %d" % [s.pen_10km[0], s.pen_10km[1]], UI.t("de.pen", {"km": 10}) + "\n" + UI.t("de.pen.value", {"side": s.pen_10km[0], "deck": s.pen_10km[1]})],
+		["armour", "20 km: " + pen20, UI.t("de.pen", {"km": 20}) + "\n" + (UI.t("de.pen.value", {"side": s.pen_20km[0], "deck": s.pen_20km[1]}) if g.range >= 20000 else UI.t("de.outofrange")), UI.TEXT if g.range >= 20000 else UI.MUTED]]
 	if s.sec_count:
-		arm.append([UI.t("de.sec"), "%d× %s" % [int(s.sec_count), UI.cal_name(s.sec.cal)]])
+		arm.append(["guns", "%d× %s" % [int(s.sec_count), UI.cal_name(s.sec.cal)], UI.t("de.sec")])
 	if s.torps:
-		arm.append([UI.t("de.tubes"), str(int(s.torps))])
-	kv.call(arm)
+		arm.append(["torpedo", str(int(s.torps)), UI.t("de.tubes")])
+	gitter.call(arm)
 	UI.ueberschrift(_werte, UI.t("de.protection"), false)
-	kv.call([[UI.t("de.belt.short"), "%d mm" % int(s.belt)], [UI.t("de.deck.short"), "%d mm" % int(s.deck)]])
+	UI.wert(_werte, "armour", "%d / %d mm" % [int(s.belt), int(s.deck)], "%s / %s" % [UI.t("de.belt.short"), UI.t("de.deck.short")])
 	UI.ueberschrift(_werte, UI.t("de.build"), false)
-	kv.call([[UI.t("col.cost"), "%s %s" % [UI.fmt(s.cost), UI.waehrung]], [UI.t("res.steel"), "%s t" % UI.fmt(s.steel)],
-		[UI.t("col.crew"), UI.t("de.sailors", {"n": UI.fmt(s.crew)})], [UI.t("col.buildtime"), UI.fmt_span(s.build_min)]])
+	gitter.call([["money", UI.fmt(s.cost), UI.t("col.cost")], ["steel", "%s t" % UI.fmt(s.steel), UI.t("res.steel")],
+		["crew", UI.fmt(s.crew), UI.t("de.sailors", {"n": UI.fmt(s.crew)})], ["time", UI.fmt_span(s.build_min), UI.t("col.buildtime")]])
 	for c in _fehler.get_children():
 		c.queue_free()
 	if errors.size():
